@@ -1,75 +1,9 @@
-import { jisage } from 'jisage-core';
-
-export type AuthorIndentMode = 'none' | 'jisage' | 'raw';
-export type ReaderIndentMode = 'none' | 'jisage' | 'author';
-
-export const ARI_NO_ANA_EXCLUDE_STARTS_WITH = Object.freeze([
-  '「',
-  '『',
-  '〖',
-  '〈',
-  '《',
-  '（',
-  '(',
-  '“',
-  '"',
-  '‘',
-  "'",
-  '［',
-  '[',
-  '〔',
-  '｛',
-  '{',
-  '＜',
-  '<',
-]);
-
-const FULL_WIDTH_INDENT = '　';
-
-export const stripSingleFullWidthIndent = (body: string): string => {
-  const parts = body.split(/(\r\n|\n|\r)/);
-
-  for (let i = 0; i < parts.length; i += 2) {
-    const line = parts[i];
-    const hasBom = i === 0 && line.startsWith('\uFEFF');
-    const bom = hasBom ? '\uFEFF' : '';
-    const content = hasBom ? line.slice(1) : line;
-
-    if (!content.startsWith(FULL_WIDTH_INDENT)) continue;
-    if (content.startsWith(FULL_WIDTH_INDENT + FULL_WIDTH_INDENT)) continue;
-    if (content.slice(FULL_WIDTH_INDENT.length).trim().length === 0) continue;
-
-    parts[i] = `${bom}${content.slice(FULL_WIDTH_INDENT.length)}`;
-  }
-
-  return parts.join('');
-};
-
-/**
- * Same reader-facing indentation policy as ari-no-ana-neo/services/jisageAdapter.ts.
- * The source text itself is never modified or persisted in formatted form.
- */
-export const formatReaderBody = (
-  body: string,
-  mode: ReaderIndentMode,
-  authorIndentMode: AuthorIndentMode = 'raw',
-): string => {
-  const effectiveMode = mode === 'author'
-    ? (authorIndentMode === 'jisage' ? 'jisage' : 'none')
-    : mode;
-
-  const shouldNormalizeSingleIndent = mode === 'none' || effectiveMode === 'jisage';
-  const normalizedBody = shouldNormalizeSingleIndent
-    ? stripSingleFullWidthIndent(body)
-    : body;
-
-  if (effectiveMode === 'none') return normalizedBody;
-
-  return jisage(normalizedBody, {
-    indent: FULL_WIDTH_INDENT,
-    excludeStartsWith: ARI_NO_ANA_EXCLUDE_STARTS_WITH,
-  });
-};
+export {
+  ARI_NO_ANA_EXCLUDE_STARTS_WITH,
+  stripSingleFullWidthIndent,
+  formatReaderBody,
+} from './editorIndentation';
+export type { AuthorIndentMode, ReaderIndentMode } from './editorIndentation';
 
 export const isHalfWidth = (ch: string): boolean => {
   const code = ch.charCodeAt(0);
