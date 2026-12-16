@@ -19,7 +19,7 @@
 
 **正本は `ari-no-ana-neo` です。**
 
-`ari-no-ana-neo` から次の表示資産が GitHub Actions で一方向同期されます。
+`ari-preview-editor` 側の GitHub Actions が公開されている `ari-no-ana-neo` を定期取得し、次の表示資産を一方向同期します。PATやクロスリポジトリ用Secretは不要です。
 
 - `components/FootnoteRenderer.tsx`
 - `styles/footnote-renderer.css`
@@ -47,4 +47,4 @@ npm run build
 
 ## 運用方針
 
-レンダラーや共有組版CSSは `ari-preview-editor` 側で直接改変せず、`ari-no-ana-neo` 側を修正して自動同期します。左右分割UIや執筆支援UIはこのリポジトリ側で管理します。
+レンダラー・共有組版CSS・字下げポリシーは `ari-preview-editor` 側で直接改変せず、`ari-no-ana-neo` 側を修正します。`Sync editor assets from ari-no-ana-neo` が毎時17分と手動実行時に同期します。左右分割UIや執筆支援UIはこのリポジトリ側で管理します。
