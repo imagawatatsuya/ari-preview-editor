@@ -11,7 +11,8 @@
   "dependencies": {
     "next": "^16.0.10",
     "react": "^19.2.3",
-    "react-dom": "^19.2.3"
+    "react-dom": "^19.2.3",
+    "jisage-core": "git+https://github.com/imagawatatsuya/jisage-core.git#6c60354544526c9578f71382d3b3d9aa11437c6d"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",

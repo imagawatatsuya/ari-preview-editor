@@ -1,116 +1,356 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { FootnoteRenderer, FootnoteMode } from '@/components/FootnoteRenderer';
+import {
+  AuthorIndentMode,
+  countBodyCharacters,
+  formatManuscriptPages,
+  formatReaderBody,
+} from '@/lib/editorText';
 
 const FOOTNOTE_MODE_KEY = 'ari_footnote_mode';
+const DRAFT_KEY = 'ari_preview_editor_draft_v2';
 
-const DEFAULT_TEXT = `ここはリアルタイムプレビューエディタです。
-設定を修正し、左寄せで表示されるようにしました。
+type PreviewMode = 'body' | 'production';
+type SaveState = 'loading' | 'saving' | 'saved' | 'error';
 
-全角の記号も自動で正規化されます。
-例えば全角の［＾1］や、全角コロン：なども認識されます。
+type EditorDraft = {
+  title: string;
+  subtitle: string;
+  author: string;
+  authorMessage: string;
+  content: string;
+  authorIndentMode: AuthorIndentMode;
+  previewMode: PreviewMode;
+};
 
-URLの自動リンク機能もあります。
-https://google.com はリンクになりますが、
-設定されたブロックリストにより https://example.com はリンクになりません。[^hoge]
+const DEFAULT_TEXT = `ここは文章アリの穴NEO専用リアルタイム執筆環境です。
 
-脚注のテストです[^2]。
-文末に脚注が表示されます。
+本文を入力すると、右側に本番と同じ脚注・日本語組版が反映されます。
+自動字下げを有効にすると、本番と同じ規則で段落字下げを確認できます。
 
-[^1]: ここに脚注の内容が入ります。
-［^hoge］：数字以外も脚注に変換できます
-[^2]: ここに脚注の内容が入ります。リンクも有効です。https://github.com
+脚注の例です[^1]。
+
+[^1]: 脚注本文です。
 `;
 
-export default function Home() {
-  const [content, setContent] = useState<string>(DEFAULT_TEXT);
-  const [footnoteMode, setFootnoteMode] = useState<FootnoteMode>('scroll');
-  const [showSettings, setShowSettings] = useState(false);
+const formatPreviewDate = (): string => {
+  const d = new Date();
+  const weekDays = ['日', '月', '火', '水', '木', '金', '土'];
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const hours = String(d.getHours()).padStart(2, '0');
+  const minutes = String(d.getMinutes()).padStart(2, '0');
+  return `${year}/${month}/${day}(${weekDays[d.getDay()]}) ${hours}:${minutes}`;
+};
 
-  // localStorage から設定を読み込み
+export default function Home() {
+  const [title, setTitle] = useState('');
+  const [subtitle, setSubtitle] = useState('');
+  const [author, setAuthor] = useState('');
+  const [authorMessage, setAuthorMessage] = useState('');
+  const [content, setContent] = useState(DEFAULT_TEXT);
+  const [authorIndentMode, setAuthorIndentMode] = useState<AuthorIndentMode>('none');
+  const [footnoteMode, setFootnoteMode] = useState<FootnoteMode>('scroll');
+  const [previewMode, setPreviewMode] = useState<PreviewMode>('production');
+  const [showSettings, setShowSettings] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+  const [saveState, setSaveState] = useState<SaveState>('loading');
+
+  const previewDate = useMemo(() => formatPreviewDate(), []);
+  const bodyCharacters = useMemo(() => countBodyCharacters(content), [content]);
+  const manuscriptPages = useMemo(() => formatManuscriptPages(content), [content]);
+
   useEffect(() => {
-    const saved = localStorage.getItem(FOOTNOTE_MODE_KEY);
-    if (saved === 'tooltip' || saved === 'scroll') {
-      setFootnoteMode(saved);
+    try {
+      const savedFootnoteMode = localStorage.getItem(FOOTNOTE_MODE_KEY);
+      if (savedFootnoteMode === 'tooltip' || savedFootnoteMode === 'scroll') {
+        setFootnoteMode(savedFootnoteMode);
+      }
+
+      const raw = localStorage.getItem(DRAFT_KEY);
+      if (raw) {
+        const draft = JSON.parse(raw) as Partial<EditorDraft>;
+        if (typeof draft.content === 'string') setContent(draft.content);
+        if (typeof draft.title === 'string') setTitle(draft.title);
+        if (typeof draft.subtitle === 'string') setSubtitle(draft.subtitle);
+        if (typeof draft.author === 'string') setAuthor(draft.author);
+        if (typeof draft.authorMessage === 'string') setAuthorMessage(draft.authorMessage);
+        if (draft.authorIndentMode === 'none' || draft.authorIndentMode === 'jisage') {
+          setAuthorIndentMode(draft.authorIndentMode);
+        }
+        if (draft.previewMode === 'body' || draft.previewMode === 'production') {
+          setPreviewMode(draft.previewMode);
+        }
+      }
+      setSaveState('saved');
+    } catch {
+      setSaveState('error');
+    } finally {
+      setHydrated(true);
     }
   }, []);
 
-  const handleModeChange = (mode: FootnoteMode) => {
+  useEffect(() => {
+    if (!hydrated) return;
+
+    setSaveState('saving');
+    const timer = window.setTimeout(() => {
+      const draft: EditorDraft = {
+        title,
+        subtitle,
+        author,
+        authorMessage,
+        content,
+        authorIndentMode,
+        previewMode,
+      };
+
+      try {
+        localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+        setSaveState('saved');
+      } catch {
+        setSaveState('error');
+      }
+    }, 250);
+
+    return () => window.clearTimeout(timer);
+  }, [title, subtitle, author, authorMessage, content, authorIndentMode, previewMode, hydrated]);
+
+  const handleFootnoteModeChange = (mode: FootnoteMode) => {
     setFootnoteMode(mode);
-    localStorage.setItem(FOOTNOTE_MODE_KEY, mode);
+    try {
+      localStorage.setItem(FOOTNOTE_MODE_KEY, mode);
+    } catch {
+      // The editor still works even when browser storage is unavailable.
+    }
   };
 
+  const clearDraft = () => {
+    if (!window.confirm('入力中の原稿と保存済み下書きを消去しますか？')) return;
+    setTitle('');
+    setSubtitle('');
+    setAuthor('');
+    setAuthorMessage('');
+    setContent('');
+    setAuthorIndentMode('none');
+    try {
+      localStorage.removeItem(DRAFT_KEY);
+    } catch {
+      // Ignore storage failures; state has already been cleared.
+    }
+  };
+
+  const renderedBody = (
+    <FootnoteRenderer
+      content={content}
+      indentMode="author"
+      authorIndentMode={authorIndentMode}
+      footnoteMode={footnoteMode}
+      formatBody={formatReaderBody}
+    />
+  );
+
+  const saveLabel =
+    saveState === 'loading' ? '下書き読込中' :
+    saveState === 'saving' ? '自動保存中…' :
+    saveState === 'error' ? '自動保存できません' :
+    '自動保存済み';
+
   return (
-    <main className="flex flex-col h-screen w-full bg-gray-50 text-gray-900 font-sans">
-      
-      {/* ヘッダー */}
-      <header className="h-14 flex items-center px-6 border-b border-gray-300 bg-white shrink-0">
-        <h1 className="font-bold text-lg text-gray-800">文章アリの穴NEO リアルタイムプレビューエディタ</h1>
+    <main className="flex min-h-screen w-full flex-col bg-gray-50 text-gray-900">
+      <header className="flex min-h-14 shrink-0 items-center gap-3 border-b border-gray-300 bg-white px-4 py-2 md:px-6">
+        <h1 className="min-w-0 flex-1 truncate text-base font-bold text-gray-800 md:text-lg">
+          文章アリの穴NEO リアルタイム執筆環境
+        </h1>
+        <span className={`text-xs ${saveState === 'error' ? 'text-red-700' : 'text-gray-500'}`}>
+          {saveLabel}
+        </span>
         <button
-          className="ml-4 text-xs font-medium text-gray-600 bg-gray-100 px-2 py-1 rounded border border-gray-300 hover:bg-gray-200 cursor-pointer"
-          onClick={() => setShowSettings(!showSettings)}
+          className="cursor-pointer rounded border border-gray-300 bg-gray-100 px-3 py-1 text-xs font-medium text-gray-700 hover:bg-gray-200"
+          onClick={() => setShowSettings((value) => !value)}
+          type="button"
         >
           ⚙ 設定
         </button>
       </header>
 
-      {/* 管理者設定パネル */}
       {showSettings && (
-        <div className="px-6 py-3 bg-amber-50 border-b border-amber-200 shrink-0">
-          <div className="flex items-center gap-4 text-sm">
-            <span className="font-bold text-gray-700">脚注クリック動作:</span>
-            <label className="flex items-center gap-1 cursor-pointer">
-              <input
-                type="radio"
-                name="footnoteMode"
-                checked={footnoteMode === 'scroll'}
-                onChange={() => handleModeChange('scroll')}
-              />
-              <span>スクロール</span>
-            </label>
-            <label className="flex items-center gap-1 cursor-pointer">
-              <input
-                type="radio"
-                name="footnoteMode"
-                checked={footnoteMode === 'tooltip'}
-                onChange={() => handleModeChange('tooltip')}
-              />
-              <span>ツールチップ</span>
-            </label>
-          </div>
-        </div>
-      )}
+        <section className="shrink-0 border-b border-amber-200 bg-amber-50 px-4 py-3 md:px-6">
+          <div className="mx-auto grid max-w-6xl gap-3 lg:grid-cols-2">
+            <div className="space-y-3 text-sm">
+              <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <legend className="mb-1 font-bold text-gray-700">プレビュー</legend>
+                <label className="flex cursor-pointer items-center gap-1">
+                  <input
+                    type="radio"
+                    name="preview-mode"
+                    checked={previewMode === 'production'}
+                    onChange={() => setPreviewMode('production')}
+                  />
+                  本番表示
+                </label>
+                <label className="flex cursor-pointer items-center gap-1">
+                  <input
+                    type="radio"
+                    name="preview-mode"
+                    checked={previewMode === 'body'}
+                    onChange={() => setPreviewMode('body')}
+                  />
+                  本文のみ
+                </label>
+              </fieldset>
 
-      {/* エディタエリア */}
-      <div className="flex-1 flex overflow-hidden">
-        
-        {/* ■ 左側：入力エリア (50%に広げました) ■ */}
-        <div className="w-[50%] min-w-0 flex flex-col border-r border-gray-300 bg-white">
-          <div className="bg-gray-100 px-4 py-1 text-xs font-bold text-gray-500 border-b border-gray-200 shrink-0 uppercase tracking-wide">
-            Markdown Input
-          </div>
-          <textarea
-            className="flex-1 w-full p-6 resize-none focus:outline-none font-mono text-sm leading-7 text-gray-800"
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            placeholder="ここにテキストを入力してください..."
-            spellCheck={false}
-          />
-        </div>
+              <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <legend className="mb-1 font-bold text-gray-700">本文の字下げ</legend>
+                <label className="flex cursor-pointer items-center gap-1">
+                  <input
+                    type="radio"
+                    name="indent-mode"
+                    checked={authorIndentMode !== 'jisage'}
+                    onChange={() => setAuthorIndentMode('none')}
+                  />
+                  自動字下げなし
+                </label>
+                <label className="flex cursor-pointer items-center gap-1">
+                  <input
+                    type="radio"
+                    name="indent-mode"
+                    checked={authorIndentMode === 'jisage'}
+                    onChange={() => setAuthorIndentMode('jisage')}
+                  />
+                  自動字下げあり
+                </label>
+              </fieldset>
 
-        {/* ■ 右側：プレビューエリア (50%に狭めました) ■ */}
-        <div className="w-[50%] min-w-0 flex flex-col bg-white">
-          <div className="bg-gray-100 px-4 py-1 text-xs font-bold text-gray-500 border-b border-gray-200 shrink-0 uppercase tracking-wide">
-            Realtime Preview
-          </div>
-          <div className="flex-1 w-full h-full overflow-y-auto p-6">
-            <div className="article-body">
-              <FootnoteRenderer content={content} footnoteMode={footnoteMode} />
+              <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <legend className="mb-1 font-bold text-gray-700">脚注クリック動作</legend>
+                <label className="flex cursor-pointer items-center gap-1">
+                  <input
+                    type="radio"
+                    name="footnote-mode"
+                    checked={footnoteMode === 'scroll'}
+                    onChange={() => handleFootnoteModeChange('scroll')}
+                  />
+                  スクロール
+                </label>
+                <label className="flex cursor-pointer items-center gap-1">
+                  <input
+                    type="radio"
+                    name="footnote-mode"
+                    checked={footnoteMode === 'tooltip'}
+                    onChange={() => handleFootnoteModeChange('tooltip')}
+                  />
+                  ツールチップ
+                </label>
+              </fieldset>
+            </div>
+
+            <div className="grid gap-2 text-sm sm:grid-cols-2">
+              <input
+                className="rounded border border-gray-300 bg-white px-3 py-2"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="タイトル（本番表示用・任意）"
+              />
+              <input
+                className="rounded border border-gray-300 bg-white px-3 py-2"
+                value={subtitle}
+                onChange={(e) => setSubtitle(e.target.value)}
+                placeholder="副題（任意）"
+              />
+              <input
+                className="rounded border border-gray-300 bg-white px-3 py-2"
+                value={author}
+                onChange={(e) => setAuthor(e.target.value)}
+                placeholder="作者名（任意）"
+              />
+              <input
+                className="rounded border border-gray-300 bg-white px-3 py-2"
+                value={authorMessage}
+                onChange={(e) => setAuthorMessage(e.target.value)}
+                placeholder="作者メッセージ（任意）"
+              />
             </div>
           </div>
-        </div>
 
+          <div className="mx-auto mt-3 flex max-w-6xl justify-end">
+            <button
+              type="button"
+              onClick={clearDraft}
+              className="cursor-pointer rounded border border-red-300 bg-white px-3 py-1 text-xs text-red-700 hover:bg-red-50"
+            >
+              下書きを消去
+            </button>
+          </div>
+        </section>
+      )}
+
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
+        <section className="flex min-h-[42vh] min-w-0 flex-1 flex-col border-b border-gray-300 bg-white lg:min-h-0 lg:w-1/2 lg:border-b-0 lg:border-r">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-gray-200 bg-gray-100 px-4 py-2 text-xs text-gray-600">
+            <strong className="text-gray-700">原稿</strong>
+            <span>文字数 {bodyCharacters.toLocaleString()}（空白・改行除く）</span>
+            <span>入力 {content.length.toLocaleString()}</span>
+            <span>原稿用紙 {manuscriptPages || '0枚'}</span>
+          </div>
+          <textarea
+            className="min-h-0 flex-1 resize-none p-5 font-mono text-sm leading-7 text-gray-800 focus:outline-none md:p-6"
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+            placeholder="ここに本文を入力してください..."
+            spellCheck={false}
+          />
+        </section>
+
+        <section className="flex min-h-[42vh] min-w-0 flex-1 flex-col bg-white lg:min-h-0 lg:w-1/2">
+          <div className="shrink-0 border-b border-gray-200 bg-gray-100 px-4 py-2 text-xs font-bold uppercase tracking-wide text-gray-500">
+            {previewMode === 'production' ? 'Production Preview' : 'Realtime Preview'}
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto bg-white p-3 md:p-6">
+            {previewMode === 'production' ? (
+              <div className="production-preview-shell">
+                <table className="article-table">
+                  <tbody>
+                    <tr>
+                      <td className={title.trim() ? 'article-title' : 'article-title article-subtitle-empty'}>
+                        {title.trim() || '（タイトル未入力）'}
+                      </td>
+                    </tr>
+                    {manuscriptPages && (
+                      <tr>
+                        <td className="article-page-count">{manuscriptPages}</td>
+                      </tr>
+                    )}
+                    {subtitle.trim() && (
+                      <tr>
+                        <td className="article-subtitle">{subtitle.trim()}</td>
+                      </tr>
+                    )}
+                    <tr>
+                      <td className="article-body">{renderedBody}</td>
+                    </tr>
+                  </tbody>
+                </table>
+                <div className="article-date">{previewDate} 公開（予定）</div>
+                <div className="article-author">
+                  <b>■作者</b>
+                  <div className="article-author-value">{author.trim() || '名無し'}</div>
+                  {authorMessage.trim() && (
+                    <>
+                      <b className="article-message-heading">■メッセージ</b>
+                      <div className="article-author-value whitespace-pre-wrap">{authorMessage.trim()}</div>
+                    </>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="article-body">{renderedBody}</div>
+            )}
+          </div>
+        </section>
       </div>
     </main>
   );

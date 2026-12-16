@@ -1,4 +1,3 @@
-# GitHub Actions の名前
 name: Deploy Next.js site to Pages
 
 on:
@@ -22,24 +21,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # --- ここから変更点 ---
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 9 # 使用しているpnpmのバージョンに合わせてください
-
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
-          cache: "pnpm" # npm -> pnpm に変更
+          node-version: "22"
+          cache: "npm"
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile # npm ci -> pnpm install に変更
+        run: npm ci
 
       - name: Build with Next.js
-        run: pnpm build # npm run build -> pnpm build (一貫性のため)
-      # --- ここまで変更点 ---
+        run: npm run build
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
