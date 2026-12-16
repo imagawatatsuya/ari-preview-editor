@@ -1,17 +1,115 @@
 @import "tailwindcss";
 
-/* Typographyプラグインを読み込む */
 @plugin "@tailwindcss/typography";
 
-/* 以下はv4の標準的な設定 */
 @theme {
   --font-sans: "Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
 }
 
-/* 本体設定（背景色など） */
+:root {
+  --text: #333333;
+  --title-color: #444444;
+  --table-border: #d3cec0;
+  --table-bg: #ffffff;
+  --subtitle-bg: #d3cec0;
+  --subtitle-empty: #b0aaa0;
+  --article-max: 46rem;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
 body {
   background-color: var(--color-gray-50);
   color: var(--color-gray-900);
+}
+
+.production-preview-shell {
+  color: var(--text);
+}
+
+.article-table {
+  width: min(100%, var(--article-max));
+  margin: 0 auto 8px;
+  border-collapse: separate;
+  border-spacing: 4px;
+  border: none;
+  background: none;
+}
+
+.article-table td {
+  padding: 8px;
+  border: none;
+}
+
+.article-title {
+  padding: 8px;
+  color: var(--title-color);
+  font-size: 240%;
+  font-weight: bold;
+  text-align: center;
+}
+
+.article-page-count {
+  padding: 4px 8px;
+  font-size: 100%;
+  text-align: center;
+}
+
+.article-subtitle {
+  padding: 8px;
+  background: var(--subtitle-bg);
+  font-size: 75%;
+  text-align: center;
+}
+
+.article-subtitle-empty {
+  color: var(--subtitle-empty);
+  letter-spacing: 0.3em;
+  user-select: none;
+}
+
+.article-body h1,
+.article-body h2,
+.article-body h3,
+.article-body h4,
+.article-body h5,
+.article-body h6 {
+  font-feature-settings: "palt";
+  word-break: keep-all;
+  text-align: start;
+}
+
+.article-date,
+.article-author {
+  width: min(100%, var(--article-max));
+  margin-inline: auto;
+  padding: 4px 12px;
+  font-size: 1rem;
+}
+
+.article-date {
+  text-align: right;
+}
+
+.article-author b {
+  font-weight: bold;
+}
+
+.article-author-value {
+  margin-left: 3%;
+}
+
+.article-message-heading {
+  display: block;
+  margin-top: 8px;
 }
 
 /* ari-no-ana-neo から自動同期（手動編集しない） */
