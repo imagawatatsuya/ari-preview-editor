@@ -1,0 +1,117 @@
+# 開発・保守ガイド
+
+この文書は `ari-preview-editor` の保守者向けです。利用方法はルートの [README.md](../README.md) を参照してください。
+
+## 役割
+
+`ari-preview-editor` は「文章アリの穴NEO」専用の執筆・組版確認環境です。
+
+担当範囲:
+
+- 左右分割リアルタイム編集
+- ブラウザ内の下書き保存
+- 文字数・原稿用紙換算
+- 本番相当プレビュー
+- 執筆支援UI
+
+担当しない範囲:
+
+- 投稿
+- 認証
+- Supabase操作
+- 公開済みデータの編集
+
+**完成原稿を本体へ渡す方法は手動コピーが正式仕様です。**
+
+## 表示ロジックの正本
+
+表示ロジックの正本は `imagawatatsuya/ari-no-ana-neo` です。
+
+preview-editor 側で直接変更しない同期対象:
+
+| ari-no-ana-neo | ari-preview-editor |
+|---|---|
+| `components/FootnoteRenderer.tsx` | `components/FootnoteRenderer.tsx` |
+| `styles/footnote-renderer.css` | `styles/footnote-renderer.css` |
+| `shared/editorIndentation.ts` | `lib/editorIndentation.ts` |
+| `assets/fonts/*.woff2` | `assets/fonts/*.woff2` |
+| `public/licenses/OFL-Noto-Serif-JP.txt` | `public/licenses/OFL-Noto-Serif-JP.txt` |
+
+これらを変更したい場合は、原則として `ari-no-ana-neo` 側を修正してください。
+
+## 自動同期
+
+workflow:
+
+```text
+.github/workflows/sync-from-neo.yml
+```
+
+動作:
+
+1. preview-editor 自身をcheckout
+2. 公開 `ari-no-ana-neo` のmainを取得
+3. 同期対象ファイルをコピー
+4. 差分がある場合だけbot commit
+5. mainへのpushを契機にPagesを再デプロイ
+
+定期実行は毎時17分です。必要な場合は GitHub Actions から手動実行できます。
+
+クロスリポジトリ用PATや `PREVIEW_EDITOR_SYNC_TOKEN` は使用しません。
+
+## preview-editor 固有ファイル
+
+主な固有領域:
+
+- `app/page.tsx` — 執筆UI
+- `app/globals.css` — preview-editor 固有画面 + 本番プレビュー補助
+- `lib/editorText.ts` — 文字数・原稿用紙換算など
+- `.github/workflows/main.yml` — GitHub Pages
+- `.github/workflows/sync-from-neo.yml` — 本体からのpull同期
+
+同期対象ファイルと固有ファイルの責務を混ぜないでください。
+
+## ローカル実行
+
+Node.js 22以上を使用します。
+
+```bash
+npm ci
+npm run dev
+```
+
+通常は http://localhost:3000 で確認できます。
+
+本番相当の静的ビルド:
+
+```bash
+npm run build
+```
+
+## 変更時の確認
+
+UI変更時:
+
+1. 原稿入力が即時プレビューされる
+2. 自動保存・再読込復元が動く
+3. 「本文のみ」「本番表示」が切り替わる
+4. 自動字下げあり / なしが切り替わる
+5. 脚注のスクロール / ツールチップが動く
+6. 文字数・原稿用紙換算が更新される
+7. 長文でも左右ペインが破綻しない
+
+表示ロジック変更時は `ari-no-ana-neo` 側で検証し、同期後にpreview-editorでも表示を確認します。
+
+## READMEの方針
+
+ルート `README.md` は利用者向けの取扱説明書です。
+
+以下はREADMEに蓄積しません。
+
+- 作業履歴
+- PRの経緯
+- 一時的な不具合の記録
+- 「今回何を変更したか」という開発ログ
+- 将来やるかもしれない作業の雑多なTODO
+
+保守上必要な恒久仕様だけを、この `docs/` 以下へ整理して残します。
