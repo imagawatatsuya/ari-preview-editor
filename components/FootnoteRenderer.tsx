@@ -27,6 +27,8 @@ const stripFragmentBoundaryLineFeeds = (text: string): string =>
 
 type FootnoteRendererProps = {
   content: string;
+  preview?: boolean;
+  onEditNote?: (target: NoteEdit) => void;
   indentMode?: ReaderIndentMode;
   authorIndentMode?: AuthorIndentMode;
   footnoteMode?: FootnoteMode;
@@ -150,7 +152,91 @@ const renderTextWithLinks = (text: string): React.ReactNode => {
 type MarginNote = { id: string; index: number; text: string };
 type OpenNote = { note: MarginNote; anchor: HTMLButtonElement; slot: HTMLElement };
 
-const marginReference = /\[~([^\s\]|:]+)(?:\|([^\]\n]+))?\]/g;
+// Parse only the delimiters of annotations. Full-width punctuation elsewhere
+// (including in URLs and prose) must survive unchanged.
+const reference = /(?:([｜|])([^｜|《》\[\]［］\r\n]+)(《[^｜|《》\r\n]+》)?)?[\[［]([@＠^＾])([^\[\]［］\r\n]*)[\]］]|[\[［]~([^\s\]|:］]+)(?:\|([^\]\n］]+))?[\]］]/gu;
+const definition = /^[\[［]([@＠^＾~])([^\[\]［］\r\n]*)[\]］][:：][ \t]*/gmu;
+const noteKey = (kind: string, id: string) => (/[\^＾]/.test(kind) ? '^' : '@') + id.trim();
+
+function sourceOf(match: RegExpMatchArray) {
+  const [, , base, ruby, kind, id, legacyId, legacyTerm] = match;
+  const term = legacyTerm ?? (ruby ? '｜' + base + ruby : base);
+  const key = noteKey(kind ?? '~', legacyId ?? (id.trim() || base || ''));
+  return { key, term };
+}
+
+export type NoteEdit = { start: number; end: number; addKey?: string };
+type NoteIssue = NoteEdit & { message: string; line: number; inBody: boolean };
+
+export function noteFields(source: string) {
+  return Array.from(source.matchAll(definition), match => ({
+    key: noteKey(match[1], match[2]), start: match.index!, end: match.index! + match[0].length,
+  }));
+}
+
+function parseNotes(content: string, preview = false) {
+  const source = content.replace(/\r\n?/g, '\n');
+  const definitions = new Map<string, string>();
+  const warnings: NoteIssue[] = [];
+  const headers = noteFields(source);
+  const body = source.slice(0, headers[0]?.start ?? source.length);
+  const fields = new Map<string, typeof headers[number]>();
+  const label = (key: string) => key.startsWith('@') ? '傍注' : '脚注';
+  const name = (key: string) => label(key) + '「' + key.slice(1) + '」';
+  const warn = (start: number, end: number, message: string, addKey?: string) => {
+    if (preview) warnings.push({ start, end, message, addKey, line: 1, inBody: start < body.length });
+  };
+  headers.forEach((header, i) => {
+    const { key, start, end } = header;
+    const value = source.slice(end, headers[i + 1]?.start ?? source.length).trimEnd();
+    if (key.length === 1) {
+      warn(start + 2, start + 2, label(key) + 'の言葉が空です。「' + key + '」の後に本文と同じ言葉を書いてください。例 [' + key + '湯げ]: 説明文');
+      return;
+    }
+    if (fields.has(key)) warn(start, end, name(key) + 'の説明欄が重複しています。最初の欄に説明をまとめてください。');
+    else fields.set(key, header);
+    if (!value) warn(end, end, name(key) + 'の説明文が空です。「:」の後に説明を書いてください。');
+    else if (!definitions.has(key)) definitions.set(key, value);
+  });
+
+  const margins: MarginNote[] = [];
+  const feet = new Map<string, MarginNote>();
+  const used = new Set<string>();
+  for (const match of body.matchAll(reference)) {
+    const { key } = sourceOf(match);
+    const text = definitions.get(key);
+    const start = match.index!;
+    if (key.length === 1) {
+      warn(start, start + match[0].length, label(key) + 'の範囲が分かりません。説明したい言葉の前に「｜」を付けてください。例 ｜湯げ[' + key + ']');
+    } else if (!fields.has(key)) {
+      warn(start, start + match[0].length, name(key) + 'の説明欄がありません。作品の最後に改行して「[' + key + ']: 説明文」を追加してください。', key);
+    } else if (text) {
+      used.add(key);
+      if (key.startsWith('@')) margins.push({ id: key, index: margins.length + 1, text });
+      else if (!feet.has(key)) feet.set(key, { id: key, index: feet.size + 1, text });
+    }
+  }
+  for (const key of definitions.keys()) {
+    if (!used.has(key)) {
+      const { start, end } = fields.get(key)!;
+      warn(start, end, name(key) + 'に対応する箇所が本文にありません。本文の表記を確認してください。例 ｜' + key.slice(1) + '[' + key[0] + ']');
+    }
+  }
+  let cursor = 0, line = 1;
+  for (const issue of warnings.sort((a, b) => a.start - b.start)) {
+    while (cursor < issue.start) if (source[cursor++] === '\n') line++;
+    issue.line = line;
+  }
+  // A literal line such as "[@name]: ..." in an older work must not hide
+  // the remainder of the article when there is no matching reference.
+  return { body: used.size ? body : source, margins, footnotes: Array.from(feet.values()), warnings };
+}
+
+export function annotationSummary(content: string) {
+  return parseNotes(content).body
+    .replace(reference, (...args) => sourceOf(args).term ?? '')
+    .replace(/[｜|]([^｜|《》\r\n]+)《[^｜|《》\r\n]+》/gu, '$1');
+}
 
 function finishHighlight(event: Event) {
   if (event.target !== event.currentTarget || (event as AnimationEvent).animationName !== 'note-highlight') return;
@@ -173,8 +259,9 @@ function highlight(target: Element | null) {
 }
 
 function highlightSource(marker: HTMLElement) {
-  const term = marker.previousElementSibling;
-  highlight(term?.matches('.note-term, ruby') ? term : marker);
+  const explicit = marker.querySelector(':scope > .note-term');
+  const previous = marker.tagName === 'SUP' ? marker.previousSibling : null;
+  highlight(explicit ?? (previous instanceof Element && previous.matches('.note-term') ? previous : marker));
 }
 
 function jumpToNote(target: HTMLElement | null, back = false) {
@@ -376,14 +463,16 @@ function MarginLayer({ current, dismiss, close }: {
         if (down && down.scroll === event.currentTarget.scrollTop &&
             Math.hypot(event.clientX - down.x, event.clientY - down.y) < 8) close.current();
       }}>
+      <button type="button" aria-label="閉じる" onClick={() => close.current()}>✕</button>
       <b>※{note.index}</b> <span className="note-text">{renderTextWithLinks(note.text)}</span>
-      <button type="button" onClick={() => close.current()}>閉じる</button>
     </aside>, slot);
 }
 
 
 export const FootnoteRenderer: React.FC<FootnoteRendererProps> = React.memo(({
   content,
+  preview = false,
+  onEditNote,
   indentMode = 'none',
   authorIndentMode = 'raw',
   footnoteMode = 'scroll',
@@ -432,8 +521,11 @@ export const FootnoteRenderer: React.FC<FootnoteRendererProps> = React.memo(({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [activeTooltip]);
 
+  const footnoteOrigins = useRef(new Map<number, HTMLElement>());
+  React.useLayoutEffect(() => { footnoteOrigins.current.clear(); }, [content, segmentBody]);
   const handleFootnoteClick = useCallback((e: React.MouseEvent, footnoteIndex: number, footnoteText: string) => {
     e.preventDefault();
+    footnoteOrigins.current.set(footnoteIndex, e.currentTarget.parentElement!);
     if (footnoteMode === 'tooltip') {
       highlightSource(e.currentTarget.parentElement!);
       setActiveTooltip({
@@ -453,100 +545,34 @@ export const FootnoteRenderer: React.FC<FootnoteRendererProps> = React.memo(({
   const dismiss = useCallback(() => setOpen(null), []);
   React.useLayoutEffect(dismiss, [content, segmentBody, indentMode, authorIndentMode, dismiss]);
 
-  const { mainContent, footnotes, margins } = useMemo(() => {
-    if (!content) return { mainContent: '', footnotes: [], margins: [] };
-
-    let normalizedContent = content
-      .replace(/\r\n?/g, '\n')
-      .replace(/［/g, '[')
-      .replace(/］/g, ']')
-      .replace(/＾/g, '^')
-      .replace(/：/g, ':');
-
-    const footnotesMap = new Map<string, string>();
-    const footnoteOrder: string[] = [];
-
-    const definitions = new Map<string, string>();
-    const margins: MarginNote[] = [];
-    const references = new Map<string, number>();
-    for (const match of normalizedContent.matchAll(marginReference)) {
-      const lineStart = match.index === 0 || normalizedContent[match.index! - 1] === '\n';
-      if (!lineStart || match[2] || normalizedContent[match.index! + match[0].length] !== ':') {
-        references.set(match[1], (references.get(match[1]) ?? 0) + 1);
-      }
-    }
-    if (references.size) {
-      normalizedContent = normalizedContent.replace(
-        /^\[~([^\s\]|:]+)\]:[ \t]*(.*(?:\n(?!\[(?:\^.+?|~[^\s\]|:]+)\]:).*)*)/gm,
-        (block, id, text) => {
-          // One source per note. Ambiguous references stay readable as plain text.
-          if (references.get(id) !== 1 || !text.trim() || definitions.has(id)) return block;
-          definitions.set(id, text.trimEnd());
-          return '';
-        },
-      );
-    }
-    const cleanedContent = normalizedContent.replace(
-      /^\[\^(.+?)\]:\s*(.*(?:\n(?!\[\^.+?\]:).*)*)/gm,
-       (_, id, text) => {
-        footnotesMap.set(id.trim(), text);
-        return '';
-       }
-    );
-
-    for (const match of cleanedContent.matchAll(marginReference)) {
-      const text = definitions.get(match[1]);
-      if (text) {
-        margins.push({ id: match[1], index: margins.length + 1, text });
-        definitions.delete(match[1]);
-      }
-    }
-    cleanedContent.replace(/\[\^(.+?)\]/g, (_, id) => {
-      const trimmedId = id.trim();
-      if (footnotesMap.has(trimmedId) && !footnoteOrder.includes(trimmedId)) {
-        footnoteOrder.push(trimmedId);
-      }
-      return '';
-    });
-
-    const notes = footnoteOrder.map((id, index) => ({
-      id,
-      index: index + 1,
-      text: footnotesMap.get(id) || '',
-    }));
-
-    // Footnote definitions are removed before applying jisage. This keeps the
-    // footnote parser stable and ensures footnote text is never indented.
-    return {
-      mainContent: formatBody(cleanedContent, indentMode, authorIndentMode),
-      footnotes: notes,
-      margins,
-    };
-  }, [content, indentMode, authorIndentMode, formatBody]);
-
+  const { body, margins, footnotes, warnings } = useMemo(() => parseNotes(content, preview), [content, preview]);
+  const mainContent = useMemo(() => formatBody(body, indentMode, authorIndentMode),
+    [body, indentMode, authorIndentMode, formatBody]);
   const bodyNodes = useMemo(() => {
-    const footnoteById = new Map(footnotes.map((note) => [note.id, note]));
-
+    const footnoteById = new Map(footnotes.map(note => [note.id, note]));
+    const occurrences = new Map<number, number>();
     let marginIndex = 0;
     const renderInline = (text: string) => {
-      if (!text.includes('[^') && !text.includes('[~')) {
-        if (!text.includes('\n')) return renderTextWithLinks(text);
-        return text.split('\n').map((line, i) => (
-          <Fragment key={i}>
-            {i > 0 && <br />}
-            {renderTextWithLinks(line)}
-          </Fragment>
-        ));
-      }
-
-      const parts = text.split(/(\[\^.+?\]|\[~[^\s\]|:]+(?:\|[^\]\n]+)?\])/g);
-      return parts.map((part, index) => {
-        const reference = part.match(/^\[~([^\s\]|:]+)(?:\|([^\]\n]+))?\]$/);
+      const nodes: React.ReactNode[] = [];
+      const plain = (part: string) => {
+        if (!part) return;
+        nodes.push(<Fragment key={nodes.length}>
+          {part.split('\n').map((line, i) => (
+            <Fragment key={i}>{i > 0 && <br />}{renderTextWithLinks(line)}</Fragment>
+          ))}
+        </Fragment>);
+      };
+      let cursor = 0;
+      for (const match of text.matchAll(reference)) {
+        plain(text.slice(cursor, match.index));
+        cursor = match.index! + match[0].length;
+        const { key, term } = sourceOf(match);
+        const label = term && <span className="note-term">{renderRubyAndDashes(term, 'source')}</span>;
         const note = margins[marginIndex];
-        if (reference && note && reference[1] === note.id) {
+        if (note && key === note.id) {
           marginIndex++;
-          return <span className="margin-source" key={index}>
-            {reference[2] && renderRubyAndDashes(reference[2], 'source')}
+          nodes.push(<span className="margin-source" key={nodes.length}>
+            {label}
             <button type="button" className="margin-anchor" aria-label={'傍注 ' + note.index}
               aria-expanded={wide ? undefined : open?.note === note}
               onClick={event => {
@@ -563,49 +589,29 @@ export const FootnoteRenderer: React.FC<FootnoteRendererProps> = React.memo(({
                   setOpen({ note, anchor, slot });
                 }
               }}>※{note.index}</button>
-          </span>;
-        }
-        const match = part.match(/\[\^(.+?)\]/);
-        if (match) {
-          const footnote = footnoteById.get(match[1].trim());
-          if (footnote) {
-            return (
-              <sup key={index} id={`footnote-ref-${footnote.index}`}>
-                <a
-                  href={`#footnote-${footnote.index}`}
-                  className="footnote-ref-link"
-                  onClick={(e) => handleFootnoteClick(e, footnote.index, footnote.text)}
-                >
-                  [{footnote.index}]
-                </a>
-              </sup>
-            );
+          </span>);
+        } else {
+          const footnote = footnoteById.get(key);
+          if (!footnote) {
+            plain(match[0]);
+            continue;
           }
+          const count = (occurrences.get(footnote.index) ?? 0) + 1;
+          occurrences.set(footnote.index, count);
+          const suffix = count === 1 ? '' : '-' + count;
+          nodes.push(<Fragment key={nodes.length}>
+            {label}
+            <sup id={'footnote-ref-' + footnote.index + suffix}>
+              <a href={'#footnote-' + footnote.index} className="footnote-ref-link"
+                onClick={e => handleFootnoteClick(e, footnote.index, footnote.text)}>
+                [{footnote.index}]
+              </a>
+            </sup>
+          </Fragment>);
         }
-        // A bare marker has no explicit range. Mark the preceding short phrase,
-        // preserving whole ruby runs and leaving URLs and dash runs intact.
-        if (parts[index + 1]?.startsWith('[') && !part.includes('https://')) {
-          const term = part.match(/[^\s、。！？「」『』｜《》—―]{1,12}[。！？]?$/u);
-          if (term) return <Fragment key={index}>
-            {part.slice(0, term.index).split('\n').map((line, i) =>
-              <Fragment key={i}>{i > 0 && <br />}{renderTextWithLinks(line)}</Fragment>)}
-            <span className="note-term">{term[0]}</span>
-          </Fragment>;
-        }
-        if (!part.includes('\n')) {
-          return <Fragment key={index}>{renderTextWithLinks(part)}</Fragment>;
-        }
-        return (
-          <Fragment key={index}>
-            {part.split('\n').map((line, i) => (
-              <Fragment key={i}>
-                {i > 0 && <br />}
-                {renderTextWithLinks(line)}
-              </Fragment>
-            ))}
-          </Fragment>
-        );
-      });
+      }
+      plain(text.slice(cursor));
+      return nodes;
     };
 
     if (!segmentBody) {
@@ -668,6 +674,19 @@ export const FootnoteRenderer: React.FC<FootnoteRendererProps> = React.memo(({
 
   return (
     <div ref={root} className={margins.length ? 'footnote-container has-margins' : 'footnote-container'}>
+      {preview && warnings.length > 0 && <div className="annotation-warnings" role="alert">
+        <strong>注釈に確認が必要な箇所が{warnings.length}件あります</strong>
+        <ul>{warnings.map(issue => <li key={issue.start + issue.message}>
+          <b>{issue.line}行目　</b>{issue.message}
+          {onEditNote && <div>
+            <button type="button" className="classic-button" onClick={() => onEditNote({ start: issue.start, end: issue.end })}>
+              {issue.inBody ? '本文の該当箇所へ' : '説明文の入力箇所へ'}
+            </button>
+            {issue.addKey && <button type="button" className="classic-button"
+              onClick={() => onEditNote(issue)}>説明欄を追加</button>}
+          </div>}
+        </li>)}</ul>
+      </div>}
       <div className="article-paragraphs">
         {bodyNodes}
       </div>
@@ -706,7 +725,8 @@ export const FootnoteRenderer: React.FC<FootnoteRendererProps> = React.memo(({
                   className="footnote-back-link"
                   onClick={(e) => {
                     e.preventDefault();
-                    jumpToNote(document.getElementById(`footnote-ref-${note.index}`), true);
+                    const origin = footnoteOrigins.current.get(note.index);
+                    jumpToNote(origin?.isConnected ? origin : document.getElementById(`footnote-ref-${note.index}`), true);
                   }}
                 >
                   ↩
