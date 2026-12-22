@@ -31,6 +31,9 @@ preview-editor 側で直接変更しない同期対象:
 
 | ari-no-ana-neo | ari-preview-editor |
 |---|---|
+| `components/AnnotationTools.tsx` | `components/AnnotationTools.tsx` |
+| `components/ManuscriptEditor.tsx` | `components/ManuscriptEditor.tsx` |
+| `components/ManuscriptEditor.css` | `components/ManuscriptEditor.css` |
 | `components/FootnoteRenderer.tsx` | `components/FootnoteRenderer.tsx` |
 | `styles/footnote-renderer.css` | `styles/footnote-renderer.css` |
 | `shared/editorIndentation.ts` | `lib/editorIndentation.ts` |
@@ -53,7 +56,10 @@ workflow:
 2. 公開 `ari-no-ana-neo` のmainを取得
 3. 同期対象ファイルをコピー
 4. 差分がある場合だけbot commit
-5. mainへのpushを契機にPagesを再デプロイ
+5. 同期先で依存関係とビルドを検証
+6. 差分をmainにpushし、同じワークフローからPages配信を呼び出す
+
+配信に失敗した場合は `main.yml` を手動実行できます。同期差分がない場合は配信を省略します。
 
 定期実行は毎時17分です。必要な場合は GitHub Actions から手動実行できます。
 
