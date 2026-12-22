@@ -11,10 +11,14 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 jobs:
   sync:
     runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
     steps:
       - name: Checkout preview editor
         uses: actions/checkout@v4
@@ -25,21 +29,37 @@ jobs:
       - name: Copy production-owned editor assets
         run: |
           cp ../ari-no-ana-neo/components/FootnoteRenderer.tsx components/FootnoteRenderer.tsx
+          cp ../ari-no-ana-neo/components/AnnotationTools.tsx components/AnnotationTools.tsx
+          cp ../ari-no-ana-neo/components/ManuscriptEditor.tsx components/ManuscriptEditor.tsx
+          cp ../ari-no-ana-neo/components/ManuscriptEditor.css components/ManuscriptEditor.css
           mkdir -p styles lib assets/fonts public/licenses
           cp ../ari-no-ana-neo/styles/footnote-renderer.css styles/footnote-renderer.css
           cp ../ari-no-ana-neo/shared/editorIndentation.ts lib/editorIndentation.ts
           cp ../ari-no-ana-neo/assets/fonts/*.woff2 assets/fonts/
           cp ../ari-no-ana-neo/public/licenses/OFL-Noto-Serif-JP.txt public/licenses/OFL-Noto-Serif-JP.txt
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+
       - name: Commit changes
+        id: commit
         run: |
           SOURCE_SHA="$(git -C ../ari-no-ana-neo rev-parse --short HEAD)"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add components/FootnoteRenderer.tsx styles/footnote-renderer.css lib/editorIndentation.ts assets/fonts/ public/licenses/OFL-Noto-Serif-JP.txt
+          git add components/FootnoteRenderer.tsx components/AnnotationTools.tsx components/ManuscriptEditor.tsx components/ManuscriptEditor.css styles/footnote-renderer.css lib/editorIndentation.ts assets/fonts/ public/licenses/OFL-Noto-Serif-JP.txt
           if git diff --staged --quiet; then
             echo "Already synchronized with ari-no-ana-neo@${SOURCE_SHA}"
             exit 0
           fi
           git commit -m "sync: update editor from ari-no-ana-neo@${SOURCE_SHA}"
           git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+  deploy:
+    needs: sync
+    if: needs.sync.outputs.changed == 'true'
+    uses: ./.github/workflows/main.yml

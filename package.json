@@ -9,19 +9,18 @@
     "lint": "eslint"
   },
   "dependencies": {
-    "next": "^16.0.10",
-    "react": "^19.2.3",
-    "react-dom": "^19.2.3",
-    "jisage-core": "git+https://github.com/imagawatatsuya/jisage-core.git#6c60354544526c9578f71382d3b3d9aa11437c6d"
+    "jisage-core": "git+https://github.com/imagawatatsuya/jisage-core.git#6c60354544526c9578f71382d3b3d9aa11437c6d",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
-    "@tailwindcss/typography": "^0.5.19",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.0.7",
+    "eslint-config-next": "16.5.3",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

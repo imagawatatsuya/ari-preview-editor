@@ -1,6 +1,8 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnnotationTools, editPreviewNote, type Revision } from '@/components/AnnotationTools';
+import { ManuscriptEditor, type EditorHandle } from '@/components/ManuscriptEditor';
 import { FootnoteRenderer, FootnoteMode } from '@/components/FootnoteRenderer';
 import {
   AuthorIndentMode,
@@ -47,6 +49,15 @@ const formatPreviewDate = (): string => {
 };
 
 export default function Home() {
+  const area = useRef<HTMLTextAreaElement>(null);
+  const editor = useRef<EditorHandle>(null);
+  const [hint, setHint] = useState('');
+  const apply = (revision: Revision) => {
+    const scroll = area.current?.scrollTop ?? 0;
+    setContent(revision.text);
+    setHint(revision.hint ?? '');
+    requestAnimationFrame(() => editor.current?.reveal(revision, scroll));
+  };
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
   const [author, setAuthor] = useState('');
@@ -146,6 +157,8 @@ export default function Home() {
   const renderedBody = (
     <FootnoteRenderer
       content={content}
+      preview
+      onEditNote={target => apply(editPreviewNote(content, target))}
       indentMode="author"
       authorIndentMode={authorIndentMode}
       footnoteMode={footnoteMode}
@@ -296,13 +309,19 @@ export default function Home() {
             <span>入力 {content.length.toLocaleString()}</span>
             <span>原稿用紙 {manuscriptPages || '0枚'}</span>
           </div>
+          <AnnotationTools area={area} apply={apply} hint={hint} setHint={setHint}>
+          <ManuscriptEditor ref={editor} area={area} value={content} apply={apply} setHint={setHint}>
           <textarea
+            ref={area}
+            aria-label="本文"
             className="min-h-0 flex-1 resize-none p-5 font-mono text-sm leading-7 text-gray-800 focus:outline-none md:p-6"
             value={content}
             onChange={(e) => setContent(e.target.value)}
             placeholder="ここに本文を入力してください..."
             spellCheck={false}
           />
+          </ManuscriptEditor>
+          </AnnotationTools>
         </section>
 
         <section className="flex min-h-[42vh] min-w-0 flex-1 flex-col bg-white lg:min-h-0 lg:w-1/2">
