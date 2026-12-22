@@ -37,6 +37,13 @@ jobs:
           cp ../ari-no-ana-neo/shared/editorIndentation.ts lib/editorIndentation.ts
           cp ../ari-no-ana-neo/assets/fonts/*.woff2 assets/fonts/
           cp ../ari-no-ana-neo/public/licenses/OFL-Noto-Serif-JP.txt public/licenses/OFL-Noto-Serif-JP.txt
+          # React 19 includes null in the ref type.
+          python3 - <<'PY'
+          from pathlib import Path
+          for name in ('AnnotationTools.tsx', 'ManuscriptEditor.tsx'):
+              path = Path('components') / name
+              path.write_text(path.read_text().replace('RefObject<HTMLTextAreaElement>', 'RefObject<HTMLTextAreaElement | null>'))
+          PY
 
       - uses: actions/setup-node@v4
         with:
