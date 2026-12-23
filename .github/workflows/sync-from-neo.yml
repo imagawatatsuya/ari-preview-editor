@@ -28,6 +28,7 @@ jobs:
 
       - name: Copy production-owned editor assets
         run: |
+          cp ../ari-no-ana-neo/components/usePreviewReturn.ts components/usePreviewReturn.ts
           cp ../ari-no-ana-neo/components/FootnoteRenderer.tsx components/FootnoteRenderer.tsx
           cp ../ari-no-ana-neo/components/AnnotationTools.tsx components/AnnotationTools.tsx
           cp ../ari-no-ana-neo/components/ManuscriptEditor.tsx components/ManuscriptEditor.tsx
@@ -58,7 +59,7 @@ jobs:
           SOURCE_SHA="$(git -C ../ari-no-ana-neo rev-parse --short HEAD)"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add components/FootnoteRenderer.tsx components/AnnotationTools.tsx components/ManuscriptEditor.tsx components/ManuscriptEditor.css styles/footnote-renderer.css lib/editorIndentation.ts assets/fonts/ public/licenses/OFL-Noto-Serif-JP.txt
+          git add components/usePreviewReturn.ts components/FootnoteRenderer.tsx components/AnnotationTools.tsx components/ManuscriptEditor.tsx components/ManuscriptEditor.css styles/footnote-renderer.css lib/editorIndentation.ts assets/fonts/ public/licenses/OFL-Noto-Serif-JP.txt
           if git diff --staged --quiet; then
             echo "Already synchronized with ari-no-ana-neo@${SOURCE_SHA}"
             exit 0

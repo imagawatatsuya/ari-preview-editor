@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnnotationTools, editPreviewNote, type Revision } from '@/components/AnnotationTools';
 import { ManuscriptEditor, type EditorHandle } from '@/components/ManuscriptEditor';
 import { FootnoteRenderer, FootnoteMode } from '@/components/FootnoteRenderer';
+import { focusPreviewPosition } from '@/components/usePreviewReturn';
 import {
   AuthorIndentMode,
   countBodyCharacters,
@@ -154,10 +155,23 @@ export default function Home() {
     }
   };
 
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      if (event.isComposing || event.defaultPrevented || document.querySelector('[role="dialog"], .footnote-tooltip, .margin-layer')) return;
+      if ((event.target as Element)?.closest('input,textarea,select,button')) return;
+      if (event.key === 'Escape' || ((event.ctrlKey || event.metaKey) && event.key === 'Enter')) {
+        const box = area.current;
+        if (box) { event.preventDefault(); focusPreviewPosition(box, box.selectionStart, box.selectionEnd, box.scrollTop); }
+      }
+    };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, []);
   const renderedBody = (
     <FootnoteRenderer
       content={content}
       preview
+      onPreviewEdit={position => { if (area.current) focusPreviewPosition(area.current, position, position); }}
       onEditNote={target => apply(editPreviewNote(content, target))}
       indentMode="author"
       authorIndentMode={authorIndentMode}
@@ -368,6 +382,10 @@ export default function Home() {
             ) : (
               <div className="article-body">{renderedBody}</div>
             )}
+              <button type="button" className="preview-return-footer" onClick={() => {
+                const box = area.current;
+                if (box) focusPreviewPosition(box, box.selectionStart, box.selectionEnd, box.scrollTop);
+              }}>← 編集に戻る</button>
           </div>
         </section>
       </div>
