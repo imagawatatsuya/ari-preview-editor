@@ -2,12 +2,16 @@ import React, { forwardRef, useImperativeHandle, useLayoutEffect, useMemo, useRe
 import { noteFields, noteReferences } from './FootnoteRenderer';
 import { editNote, type Revision } from './AnnotationTools';
 import './ManuscriptEditor.css';
+import { changedNoteReferences, lintNotes } from '../lib/manuscriptLint';
+import { correctionPreview } from '../lib/noteCorrection';
+import { lintFormat } from '../lib/formatLint';
 
 type Location = { key: string; start: number; end: number };
 type Origin = Location & { scroll: number };
 type Props = {
   area: React.RefObject<HTMLTextAreaElement | null>;
   value: string;
+  baseline?: string;
   apply: (revision: Revision) => void;
   setHint: (hint: string) => void;
   children: React.ReactNode;
@@ -115,11 +119,26 @@ function measure(area: HTMLTextAreaElement, start: number, end: number) {
 }
 
 export const ManuscriptEditor = forwardRef<EditorHandle, Props>(function ManuscriptEditor(
-  { area, value, apply, setHint, children }, handle,
+  { area, value, baseline, apply, setHint, children }, handle,
 ) {
   // WebKit can retain CRLF on paste; Chromium typically normalizes to LF.
   // Index exactly the string that selectionStart/setSelectionRange address.
   const [text, setText] = useState(value);
+  const [acknowledged, acknowledge] = useState('');
+  const [lintText, setLintText] = useState(value);
+  const [composing, setComposing] = useState(false);
+  const [issueIndex, setIssueIndex] = useState(0);
+  useLayoutEffect(() => {
+    if (composing) return;
+    const timer = window.setTimeout(() => { setLintText(text); setIssueIndex(0); }, 400);
+    return () => window.clearTimeout(timer);
+  }, [text, composing]);
+  const changes = useMemo(() => changedNoteReferences(baseline ?? '', lintText), [baseline, lintText]);
+  const changeKey = JSON.stringify(changes);
+  const issues = useMemo(() => [...lintNotes(lintText), ...lintFormat(lintText)].sort((a,b) => a.start-b.start), [lintText]);
+  const issue = issues[issueIndex];
+  const [proposal, setProposal] = useState<{ before: string; after: string; edits: { start: number; end: number; replacement: string }[] } | null>(null);
+  const [undo, setUndo] = useState<{ before: string; after: string } | null>(null);
   useLayoutEffect(() => { setText(area.current!.value); }, [area, value]);
   const { fields, descriptions, refs, boundary } = useMemo(() => indexManuscript(text), [text]);
   const [caret, setCaret] = useState(0);
@@ -274,7 +293,8 @@ export const ManuscriptEditor = forwardRef<EditorHandle, Props>(function Manuscr
   const trackSelection = () => setCaret(area.current!.selectionStart);
 
   return <>
-    <div className="manuscript-editor" onSelect={trackSelection} onClick={trackSelection} onFocus={trackSelection}>
+    <div className="manuscript-editor" onSelect={trackSelection} onClick={trackSelection} onFocus={trackSelection}
+      onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}>
       {children}
       <div ref={layer} className="manuscript-overlay" aria-hidden="true">
         <div ref={ink}>
@@ -282,6 +302,49 @@ export const ManuscriptEditor = forwardRef<EditorHandle, Props>(function Manuscr
         </div>
       </div>
     </div>
+    {issue && lintText === text && !composing && <section aria-label="原稿の照応点検" className="note-lint">
+      <strong>{issue.severity}　{issue.kind}　{issueIndex + 1} / {issues.length}</strong>
+      <span>{issue.message}</span>
+      {issue.target && <span>本文「{issue.target}」</span>}
+      {issue.name && <span>注釈名「{issue.name}」</span>}
+      <div>
+        {issue.rule === 'NOTE_MATCH' && <button type="button" onClick={() => {
+          const candidate = correctionPreview(text, issue.start);
+          setProposal(candidate ? { before: text, ...candidate } : null);
+        }}>校正候補を確認</button>}
+        <button type="button" onClick={() => move(issue.start, issue.end)}>該当箇所へ</button>
+        {issue.definition && issue.start !== issue.definition.start && <button type="button" onClick={() => {
+          const field = issue.definition!; move(field.start, field.end);
+        }}>説明欄へ</button>}
+        {issues.length > 1 && <>
+          <button type="button" onClick={() => setIssueIndex(i => (i + issues.length - 1) % issues.length)}>前の指摘</button>
+          <button type="button" onClick={() => setIssueIndex(i => (i + 1) % issues.length)}>次の指摘</button>
+        </>}
+      </div>
+      {proposal?.before === text && <div className="note-diff">
+        <strong>変更内容</strong>
+        {proposal.edits.map(e => <div key={e.start}>
+          <del>{text.slice(e.start, e.end)}</del> → <ins>{e.replacement}</ins>
+        </div>)}
+        <p>説明文は保持します。本文の対象語に名前を合わせます。</p>
+        <button type="button" onClick={() => {
+          if (proposal.before !== text) return;
+          setUndo({ before: text, after: proposal.after });
+          apply({ text: proposal.after, start: proposal.edits[0].start, end: proposal.edits[0].start });
+          setProposal(null);
+        }}>編集中の原稿に適用</button>
+        <button type="button" onClick={() => setProposal(null)}>閉じる</button>
+      </div>}
+    </section>}
+    {undo?.after === text && <button type="button" onClick={() => {
+      apply({ text: undo.before, start: 0, end: 0 }); setUndo(null);
+    }}>直前の校正を取り消す</button>}
+    {changes.length > 0 && acknowledged !== changeKey && lintText === text && !composing &&
+      <section className="note-lint" aria-label="照応変更の確認">
+        <strong>要確認　編集開始時からの変更</strong>
+        <ul>{changes.map(change => <li key={change}>{change}</li>)}</ul>
+        <button type="button" onClick={() => acknowledge(changeKey)}>確認済み</button>
+      </section>}
     {(refs.length > 0 || fields.length > 0) &&
       <div className="note-navigation" role="group" aria-label="本文と注釈の移動"
         onMouseDown={event => event.preventDefault()}>
