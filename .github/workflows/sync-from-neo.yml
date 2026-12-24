@@ -36,6 +36,9 @@ jobs:
           mkdir -p styles lib assets/fonts public/licenses
           cp ../ari-no-ana-neo/styles/footnote-renderer.css styles/footnote-renderer.css
           cp ../ari-no-ana-neo/shared/editorIndentation.ts lib/editorIndentation.ts
+          cp ../ari-no-ana-neo/lib/manuscriptLint.ts lib/manuscriptLint.ts
+          cp ../ari-no-ana-neo/lib/noteCorrection.ts lib/noteCorrection.ts
+          cp ../ari-no-ana-neo/lib/formatLint.ts lib/formatLint.ts
           cp ../ari-no-ana-neo/assets/fonts/*.woff2 assets/fonts/
           cp ../ari-no-ana-neo/public/licenses/OFL-Noto-Serif-JP.txt public/licenses/OFL-Noto-Serif-JP.txt
           # React 19 includes null in the ref type.
@@ -59,7 +62,7 @@ jobs:
           SOURCE_SHA="$(git -C ../ari-no-ana-neo rev-parse --short HEAD)"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add components/usePreviewReturn.ts components/FootnoteRenderer.tsx components/AnnotationTools.tsx components/ManuscriptEditor.tsx components/ManuscriptEditor.css styles/footnote-renderer.css lib/editorIndentation.ts assets/fonts/ public/licenses/OFL-Noto-Serif-JP.txt
+          git add components/usePreviewReturn.ts components/FootnoteRenderer.tsx components/AnnotationTools.tsx components/ManuscriptEditor.tsx components/ManuscriptEditor.css styles/footnote-renderer.css lib/editorIndentation.ts lib/manuscriptLint.ts lib/noteCorrection.ts lib/formatLint.ts assets/fonts/ public/licenses/OFL-Noto-Serif-JP.txt
           if git diff --staged --quiet; then
             echo "Already synchronized with ari-no-ana-neo@${SOURCE_SHA}"
             exit 0
