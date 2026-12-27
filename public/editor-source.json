@@ -1,0 +1,19 @@
+{
+  "commit": "f70a39841afce320d390a9dbdfc2d3658c0df500",
+  "dependency": "git+https://github.com/imagawatatsuya/jisage-core.git#6c60354544526c9578f71382d3b3d9aa11437c6d",
+  "hashes": {
+    "components/usePreviewReturn.ts": "b3fc896f61d9979494d407085a9e620e19cf811034612323955dc82ec66b5f93",
+    "components/FootnoteRenderer.tsx": "d384614c3c638d6ef98d017c3b7e6c90b5e1ade0c9793a3e761772febcf5ef5e",
+    "components/AnnotationTools.tsx": "724275e9c77dae9d847b6e931e533233b8af957c66fdc9324cd6ba149b892a43",
+    "components/ManuscriptEditor.tsx": "2e4688324ff52e8e9d0b0dd47706f8cb23e7cb9db7c0de23f020cddb9002c6cd",
+    "components/ManuscriptEditor.css": "556442abea1b21c6d71e9a21f7d441c18be08ca32d04cba149d870d1bf24c329",
+    "styles/footnote-renderer.css": "1ee3bc44d4176709fb7f191c3fee10ac6e06acc9448780298508198121e54516",
+    "lib/manuscriptLint.ts": "da375e4369e40be43fdbbd71c0d8fe27844c944d00ef1b71a68bb25f07f8dafe",
+    "lib/noteCorrection.ts": "380e9f27aaebb92e22926928628f8c92f5ba0d1635860d977c2b77e67ea1fbc9",
+    "lib/formatLint.ts": "d156fa0ab3ff1c8b21e4522351476ed2829014f6944098bfe0c6086624ccba89",
+    "lib/editorIndentation.ts": "715bb10de43e50a46890bfdbee3dd76473e1b28868d0abb2526f152975608c80",
+    "assets/fonts/ari-novel-dashes.woff2": "12051d45ea78d546a9e5ce83f843c10f6c134557cfba301fc776793520320727",
+    "assets/fonts/noto-serif-jp-dashes.woff2": "6034ba4d75ef0084c60ac135f0ee79e186299916f3bc61decaf5bc0f09936fe0",
+    "public/licenses/OFL-Noto-Serif-JP.txt": "5e0da210fb04058a8c0087985d2d456b931c2579811a49655721d3cf0c36b6d6"
+  }
+}
