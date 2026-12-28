@@ -1,13 +1,13 @@
 {
-  "commit": "e70188240f631dddb75f023acf37952d91021eb9",
+  "commit": "5624da345275f6cb010ff3bebd8157d47a206222",
   "dependency": "git+https://github.com/imagawatatsuya/jisage-core.git#6c60354544526c9578f71382d3b3d9aa11437c6d",
   "hashes": {
-    "components/usePreviewReturn.ts": "b3fc896f61d9979494d407085a9e620e19cf811034612323955dc82ec66b5f93",
-    "components/FootnoteRenderer.tsx": "4508d5b462652ca3c0ab7c2bcb03427ec13b256b9282ad964181ba6875ffadfe",
+    "components/usePreviewReturn.ts": "f71b65c6cf021196cadf7ac1c990e51be368a74fe83c5c41d00156096d15af3d",
+    "components/FootnoteRenderer.tsx": "31e5ace5fc058c79fe820a63661c879f5dbe79056d679b4b1fc895a3a91ba487",
     "components/AnnotationTools.tsx": "724275e9c77dae9d847b6e931e533233b8af957c66fdc9324cd6ba149b892a43",
     "components/ManuscriptEditor.tsx": "ee9c2097cf1d745937d70c9c555d17410a1f2283643bed2e56c4096f0e7a3cbb",
     "components/ManuscriptEditor.css": "4180f211e7fc0e8db34539994c1fdc9002d14c3a224cb611fb453031efb0bf60",
-    "styles/footnote-renderer.css": "1ee3bc44d4176709fb7f191c3fee10ac6e06acc9448780298508198121e54516",
+    "styles/footnote-renderer.css": "2899057bc60feeeace5cae37c4ceab5009812afbcb2b8f6ad4b0c345133f38dd",
     "lib/manuscriptLint.ts": "da375e4369e40be43fdbbd71c0d8fe27844c944d00ef1b71a68bb25f07f8dafe",
     "lib/noteCorrection.ts": "380e9f27aaebb92e22926928628f8c92f5ba0d1635860d977c2b77e67ea1fbc9",
     "lib/formatLint.ts": "d156fa0ab3ff1c8b21e4522351476ed2829014f6944098bfe0c6086624ccba89",
