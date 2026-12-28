@@ -4,6 +4,9 @@
  */
 import React, { useMemo, useState, useRef, useEffect, useCallback, Fragment } from 'react';
 import { createPortal } from 'react-dom';
+
+// Standalone previews default to visible. A host can suspend body-level portals.
+export const ViewMasked = React.createContext(false);
 // The original manuscript remains the storage format. Only the exact first
 // line opts into these annotations.
 export const FORMAT_HEADER = '［＃ari:組版V1］';
@@ -829,6 +832,7 @@ export const FootnoteRenderer: React.FC<FootnoteRendererProps> = React.memo(({
   bookmarkedFragmentIndex = null,
   onBookmarkToggle,
 }) => {
+  const masked = React.useContext(ViewMasked);
   const [activeTooltip, setActiveTooltip] = useState<{ index: number; text: string; anchor: HTMLElement; hover?: boolean } | null>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -862,7 +866,6 @@ export const FootnoteRenderer: React.FC<FootnoteRendererProps> = React.memo(({
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [clearHover]);
-  useEffect(() => { clearHover(); setActiveTooltip(null); }, [content, clearHover]);
 
   React.useLayoutEffect(() => {
     const tip = tooltipRef.current;
@@ -1029,6 +1032,9 @@ export const FootnoteRenderer: React.FC<FootnoteRendererProps> = React.memo(({
     };
   }, []);
   const dismiss = useCallback(() => setOpen(null), []);
+  React.useLayoutEffect(() => {
+    clearHover(); setActiveTooltip(null);
+  }, [masked, content, clearHover]);
   React.useLayoutEffect(dismiss, [content, segmentBody, indentMode, authorIndentMode, dismiss]);
 
   const { body, margins, footnotes, warnings } = useMemo(() => parseNotes(content, preview), [content, preview]);
@@ -1488,7 +1494,7 @@ export const FootnoteRenderer: React.FC<FootnoteRendererProps> = React.memo(({
       {open && <MarginLayer key={open.note.index} current={open} dismiss={dismiss} close={closeNote} switching={switching} onEdit={editExplanation} formatted={!!formatHeaderLength(body)} />}
 
       {/* ツールチップ表示 */}
-      {activeTooltip && createPortal(
+      {!masked && activeTooltip && createPortal(
         <div
           ref={tooltipRef}
           className={activeTooltip.anchor.closest('.ryuseigai-shell') ? 'footnote-tooltip note-dark' : 'footnote-tooltip'}
