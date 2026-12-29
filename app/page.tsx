@@ -100,6 +100,7 @@ export default function Home() {
 
   // Never seed storage on mount. An unreadable or replaced draft must survive.
   const baseline = useRef<string|null|undefined>(undefined);
+  const [unsupported,setUnsupported]=useState(false);
   const [conflict,setConflict] = useState(false);
   useEffect(() => {
     try {
@@ -127,6 +128,7 @@ export default function Home() {
           setPreviewMode(draft.previewMode);
         }
       }
+      setUnsupported(!navigator.locks);
       baseline.current = raw;
       setSaveState('saved');
     } catch {
@@ -148,7 +150,7 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (!hydrated || !edited.current || baseline.current===undefined || conflict) return;
+    if (unsupported || !hydrated || !edited.current || baseline.current===undefined || conflict) return;
     let live=true;
     const draft:EditorDraft={title,subtitle,author,authorMessage,content,authorIndentMode,previewMode};
     const save = () => {
@@ -163,10 +165,9 @@ export default function Home() {
       } catch {setSaveState('error');}
     };
     setSaveState('saving');
-    if (navigator.locks) void navigator.locks.request(DRAFT_KEY,save).catch(()=>{if(live)setSaveState('error');});
-    else save();
+    void navigator.locks.request(DRAFT_KEY,save).catch(()=>{if(live)setSaveState('error');});
     return ()=>{live=false;};
-  }, [title,subtitle,author,authorMessage,content,authorIndentMode,previewMode,hydrated,conflict,editRevision]);
+  }, [title,subtitle,author,authorMessage,content,authorIndentMode,previewMode,hydrated,conflict,editRevision,unsupported]);
 
   useEffect(()=>{
     const protect=(e:BeforeUnloadEvent)=>{if(edited.current){e.preventDefault();e.returnValue='';}};
@@ -184,6 +185,7 @@ export default function Home() {
   };
 
   const clearDraft = async () => {
+    if (!navigator.locks) return;
     const atConfirmation=changes.current;
     if (!window.confirm('入力中の原稿と保存済み下書きを消去しますか？')) return;
     const clear = () => {
@@ -196,7 +198,7 @@ export default function Home() {
       setTitle('');setSubtitle('');setAuthor('');setAuthorMessage('');setContent('');setHint('');
       setAuthorIndentMode('none');setSaveState('saved');
     };
-    try { if(navigator.locks) await navigator.locks.request(DRAFT_KEY,clear); else clear(); }
+    try { await navigator.locks.request(DRAFT_KEY,clear); }
     catch { setSaveState('error'); }
   };
   const options = {
@@ -208,14 +210,14 @@ export default function Home() {
       apply(editPreviewNote(content,target));
     },
   };
-  const saveLabel = conflict ? '別タブで変更されました。保存を停止中' :
+  const saveLabel = unsupported ? '同時編集の保護に未対応です。自動保存できません' : conflict ? '別タブで変更されました。保存を停止中' :
     saveState==='error' ? '保存できません。原稿をコピーしてください' :
     saveState==='loading' ? '読込中' : saveState==='saving' ? '保存中…' : '端末に自動保存';
   return (
     <main className="studio draft-studio">
       <header className="commands">
         <strong>アリの穴 NEO</strong>
-        <span role={conflict||saveState==='error'?'alert':'status'}>{saveLabel}</span>
+        <span role={unsupported||conflict||saveState==='error'?'alert':'status'}>{saveLabel}</span>
         {preview ? <ProofSelector layout={layout} setLayout={setLayout}/> : <>
           <button type="button" className="split-toggle" aria-pressed={split} onClick={()=>setSplit(!split)}>左右分割</button>
           <button type="button" aria-expanded={showSettings} onClick={()=>setShowSettings(!showSettings)}>設定</button>
@@ -325,7 +327,7 @@ export default function Home() {
           <div className="mx-auto mt-3 flex max-w-6xl justify-end">
             <button
               type="button"
-              disabled={conflict || saveState!=='saved'} onClick={clearDraft}
+              disabled={unsupported || conflict || saveState!=='saved'} onClick={clearDraft}
               className="cursor-pointer rounded border border-red-300 bg-white px-3 py-1 text-xs text-red-700 hover:bg-red-50"
             >
               下書きを消去
