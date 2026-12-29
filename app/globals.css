@@ -119,3 +119,5 @@ body { background:#f5f5f7; }
   .studio .info-row { padding-block:7px; }
   .studio .draft-editor .annotation-tools[aria-label="選択した言葉に付ける"] { margin-top:22px; }
 }
+
+.metadata input[type=file]{max-width:100%;min-height:44px}

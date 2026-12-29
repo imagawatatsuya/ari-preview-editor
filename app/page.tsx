@@ -31,6 +31,11 @@ type EditorDraft = {
   previewMode: PreviewMode;
 };
 
+function withLock(task:()=>void,controller=new AbortController()){
+  const timer=setTimeout(()=>controller.abort(),4000);
+  return navigator.locks.request(DRAFT_KEY,{signal:controller.signal},task).finally(()=>clearTimeout(timer));
+}
+
 export default function Home() {
   const area = useRef<HTMLTextAreaElement>(null);
   const editor = useRef<EditorHandle>(null);
@@ -45,7 +50,11 @@ export default function Home() {
   const [unreadable,setUnreadable]=useState(false);
   const [exportError,setExportError]=useState(false);
   const [conflict,setConflict] = useState(false);
-  const markEdited = () => {
+  const [temporary,setTemporary]=useState(false);
+  const [metadata,expand]=useState(false);
+  const [importError,report]=useState('');
+  const markEdited = (meta=false) => {
+    if(meta&&sample)setContent('');
     if(baseline.current!==undefined && !unsupported && !conflict) setSaveState('saving');
     setSample(false); setWelcome(false);
     edited.current=true;
@@ -99,6 +108,9 @@ export default function Home() {
   // Never seed storage on mount. An unreadable or replaced draft must survive.
   useEffect(() => {
     try {
+      if(new URLSearchParams(location.search).get('temporary')==='1'){
+        setTemporary(true);setSaveState('empty');return;
+      }
       const savedFootnoteMode = localStorage.getItem(FOOTNOTE_MODE_KEY);
       if (savedFootnoteMode === 'tooltip' || savedFootnoteMode === 'scroll') {
         setFootnoteMode(savedFootnoteMode);
@@ -138,6 +150,7 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    if(new URLSearchParams(location.search).get('temporary')==='1')return;
     const changed = (event:StorageEvent) => {
       if (event.key!==DRAFT_KEY && event.key!==null) return;
       try {
@@ -164,8 +177,9 @@ export default function Home() {
       } catch {setSaveState('error');}
     };
     setSaveState('saving');
-    void navigator.locks.request(DRAFT_KEY,save).catch(()=>{if(live)setSaveState('error');});
-    return ()=>{live=false;};
+    const controller=new AbortController();
+    void withLock(save,controller).catch(()=>{if(live)setSaveState('error');});
+    return ()=>{live=false;controller.abort();};
   }, [title,subtitle,author,authorMessage,content,authorIndentMode,previewMode,hydrated,conflict,editRevision,unsupported]);
 
   useEffect(()=>{
@@ -176,6 +190,7 @@ export default function Home() {
 
   const handleFootnoteModeChange = (mode: FootnoteMode) => {
     setFootnoteMode(mode);
+    if(temporary)return;
     try {
       localStorage.setItem(FOOTNOTE_MODE_KEY, mode);
     } catch {
@@ -184,7 +199,7 @@ export default function Home() {
   };
 
   const clearDraft = async () => {
-    if (!navigator.locks) return;
+    if (temporary||!navigator.locks) return;
     const atConfirmation=changes.current;
     if (!window.confirm('入力中の原稿と保存済み下書きを消去しますか？')) return;
     const clear = () => {
@@ -197,7 +212,7 @@ export default function Home() {
       setTitle('');setSubtitle('');setAuthor('');setAuthorMessage('');setContent('');setHint('');
       setAuthorIndentMode('none');setSaveState('empty');
     };
-    try { await navigator.locks.request(DRAFT_KEY,clear); }
+    try { await withLock(clear); }
     catch { setSaveState('error'); }
   };
   const options = {
@@ -222,6 +237,36 @@ export default function Home() {
       finally { window.setTimeout(()=>URL.revokeObjectURL(link.href),30000); }
     } catch { setExportError(true); }
   };
+  async function importFile(file:File){
+    report('');
+    const at=changes.current;
+    try{
+      if(!file.size||file.size>2097152||!/[.](txt|json)$/i.test(file.name))throw Error();
+      const text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+      const txt=/[.]txt$/i.test(file.name);
+      const draft:EditorDraft=txt?{title,subtitle,author,authorMessage,content:text,authorIndentMode,previewMode}:JSON.parse(text);
+      if(!draft||typeof draft!=='object'||Object.keys(draft).length!==7||
+        [draft.title,draft.subtitle,draft.author,draft.authorMessage,draft.content].some(v=>typeof v!=='string'||v.includes('\0'))||
+        !['raw','jisage','none'].includes(draft.authorIndentMode)||!['body','production'].includes(draft.previewMode))throw Error();
+      if(at!==changes.current)throw Error();
+      if(!confirm((txt?'本文':'全項目')+'を置き換えます。'+(temporary?'このタブだけで編集します。':'この端末の保存原稿も置き換えます。')+'よろしいですか？'))return;
+      const replace=()=>{
+        if(at!==changes.current)throw Error();
+        if(!temporary){
+          if(edited.current||baseline.current===undefined||localStorage.getItem(DRAFT_KEY)!==baseline.current)throw Error();
+          const raw=JSON.stringify(draft);
+          localStorage.setItem(DRAFT_KEY,raw);baseline.current=raw;
+          setSaveState('saved');
+        }
+        changes.current++;edited.current=temporary;
+        setSample(false);setWelcome(false);setHint('');
+        setContent(draft.content);setTitle(draft.title);setSubtitle(draft.subtitle);setAuthor(draft.author);
+        setAuthorMessage(draft.authorMessage);setAuthorIndentMode(draft.authorIndentMode);setPreviewMode(draft.previewMode);
+        requestAnimationFrame(()=>area.current?.focus());
+      };
+      if(temporary)replace();else await withLock(replace);
+    }catch{report('読み込みを中止しました。形式・サイズ・別タブの変更を確認してください。')}
+  }
   const exportsUI=<div className="export-controls">
     <button type="button" onClick={()=>download(false)}>本文を書き出す（TXT）</button>
     <button type="button" onClick={()=>download(true)}>全項目を書き出す（JSON）</button>
@@ -229,7 +274,7 @@ export default function Home() {
     {exportError && <p role="alert">書き出せません。各項目を手動でコピーしてください。</p>}
   </div>;
   const failed=unsupported || conflict || saveState==='error';
-  const saveLabel = unreadable ? '保存原稿を読み込めません。自動保存を停止中' : unsupported ? '同時編集の保護に未対応です。自動保存できません' :
+  const saveLabel = temporary?'一時編集 · 保存なし':unreadable ? '保存原稿を読み込めません。自動保存を停止中' : unsupported ? '同時編集の保護に未対応です。自動保存できません' :
     conflict ? '別タブで変更されました。保存を停止中' :
     saveState==='error' ? '保存できません。原稿をコピーしてください' :
     !hydrated ? '原稿を読み込み中' : sample ? 'サンプル原稿' :
@@ -259,7 +304,7 @@ export default function Home() {
                     type="radio"
                     name="preview-mode"
                     checked={previewMode === 'production'}
-                    onChange={() => {if(!sample) markEdited(); setPreviewMode('production');}}
+                    onChange={() => {if(!sample&&(baseline.current||edited.current)) markEdited(); setPreviewMode('production');}}
                   />
                   本番表示
                 </label>
@@ -268,7 +313,7 @@ export default function Home() {
                     type="radio"
                     name="preview-mode"
                     checked={previewMode === 'body'}
-                    onChange={() => {if(!sample) markEdited(); setPreviewMode('body');}}
+                    onChange={() => {if(!sample&&(baseline.current||edited.current)) markEdited(); setPreviewMode('body');}}
                   />
                   本文のみ
                 </label>
@@ -281,7 +326,7 @@ export default function Home() {
                     type="radio"
                     name="indent-mode"
                     checked={authorIndentMode !== 'jisage'}
-                    onChange={() => {if(!sample) markEdited(); setAuthorIndentMode('none');}}
+                    onChange={() => {if(!sample&&(baseline.current||edited.current)) markEdited(); setAuthorIndentMode('none');}}
                   />
                   自動字下げなし
                 </label>
@@ -290,7 +335,7 @@ export default function Home() {
                     type="radio"
                     name="indent-mode"
                     checked={authorIndentMode === 'jisage'}
-                    onChange={() => {if(!sample) markEdited(); setAuthorIndentMode('jisage');}}
+                    onChange={() => {if(!sample&&(baseline.current||edited.current)) markEdited(); setAuthorIndentMode('jisage');}}
                   />
                   自動字下げあり
                 </label>
@@ -318,20 +363,22 @@ export default function Home() {
                 </label>
               </fieldset>
 
+            {!temporary&&<a href="?temporary=1" target="_blank" rel="noreferrer">一時編集を開く（別タブ・保存なし）</a>}
             <button type="button" className="erase"
-              disabled={failed || sample || saveState!=='saved'} onClick={clearDraft}>下書きを消去</button>
+              disabled={temporary || failed || sample || saveState!=='saved'} onClick={clearDraft}>下書きを消去</button>
           </EditorPanel>}
         </>}
         <ProofToggle preview={preview} disabled={!hydrated} onToggle={()=>preview?back():open()}/>
       </header>
       {!hydrated ? <p>原稿を確認中…</p> : <>
       {failed && <section className="save-warning">
+        {saveState==="error"&&!unsupported&&!unreadable&&!conflict&&editRevision>0&&<button type="button" onClick={()=>{if(edited.current)markEdited();else setSaveState("saved")}}>保存を再試行</button>}
         <strong>{unreadable?'元の保存データを残しています。書き出せるのは画面上の入力だけです。':'この画面を閉じる前に、手元の入力を退避してください。'}</strong>
         {exportsUI}
         <button type="button" onClick={()=>document.querySelector<HTMLButtonElement>('.commands .editor-launch')?.click()}>対処方法</button>
       </section>}
       {sample && !preview && <aside className="intro">
-        <strong>{failed?'サンプルを表示中です。':'タイトルだけの編集でもサンプル本文を保存します。'}</strong>
+        <strong>{failed?'サンプルを表示中です。':'タイトルなどの入力で例文が消えます。'}</strong>
         {welcome && <div>
           <p>{!failed && 'このブラウザに平文で1件保存。'}投稿は完成した本文をコピーして行います。</p>
 
@@ -340,13 +387,18 @@ export default function Home() {
       </aside>}
       <div className={preview?'proofing':split?'writing split':'writing'}>
         {!preview && <section className="draft-editor">
-          <label className="title-row">タイトル<input value={title} placeholder={sample?"最初の読者（例）":"タイトルを入力"} onChange={e=>{markEdited();setTitle(e.target.value);}}/></label>
-          <div className="info-row"><details className="metadata">
+          <label className="title-row">タイトル<input value={title} placeholder={sample?"最初の読者（例）":"タイトルを入力"} onChange={e=>{markEdited(true);setTitle(e.target.value);}}/></label>
+          <div className="info-row"><details className="metadata" open={metadata} onToggle={e=>expand(e.currentTarget.open)}>
             <summary>原稿情報{subtitle||author||authorMessage?'（設定あり）':''}</summary>
-            <label>副題<input value={subtitle} onChange={e=>{markEdited();setSubtitle(e.target.value);}}/></label>
-            <label>作者名<input value={author} onChange={e=>{markEdited();setAuthor(e.target.value);}}/></label>
-            <label>作者メッセージ<input value={authorMessage} onChange={e=>{markEdited();setAuthorMessage(e.target.value);}}/></label>
-            {!failed && exportsUI}
+            <label>副題<input value={subtitle} onChange={e=>{markEdited(true);setSubtitle(e.target.value);}}/></label>
+            <label>作者名<input value={author} onChange={e=>{markEdited(true);setAuthor(e.target.value);}}/></label>
+            <label>作者メッセージ<input value={authorMessage} onChange={e=>{markEdited(true);setAuthorMessage(e.target.value);}}/></label>
+            {!failed && <>
+              <label>原稿を読み込む（UTF-8 TXT・書き出したJSON、2 MiBまで）
+                <input type="file" accept=".txt,.json" disabled={saveState==='saving'}
+                  onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void importFile(file)}}/>
+              </label>
+              {importError&&<p role="alert">{importError}</p>}{exportsUI}</>}
           </details>
           <div className="counter">原稿　{bodyCharacters.toLocaleString()}字　{manuscriptPages || '0枚'}</div></div>
           <AnnotationTools area={area} apply={apply} hint={hint} setHint={setHint}>
