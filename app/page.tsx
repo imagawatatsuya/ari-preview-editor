@@ -42,6 +42,8 @@ export default function Home() {
   const [welcome,setWelcome]=useState(false);
   const baseline = useRef<string|null|undefined>(undefined);
   const [unsupported,setUnsupported]=useState(false);
+  const [unreadable,setUnreadable]=useState(false);
+  const [exportError,setExportError]=useState(false);
   const [conflict,setConflict] = useState(false);
   const markEdited = () => {
     if(baseline.current!==undefined && !unsupported && !conflict) setSaveState('saving');
@@ -129,7 +131,7 @@ export default function Home() {
       baseline.current = raw;
       setSaveState('saved');
     } catch {
-      setSaveState('error');
+      setUnreadable(true); setSaveState('error');
     } finally {
       setHydrated(true);
     }
@@ -207,8 +209,27 @@ export default function Home() {
       apply(editPreviewNote(content,target));
     },
   };
+  // Generate only on request. Never use manuscript text in a file name or URL.
+  const download=(full:boolean)=>{
+    try {
+      const draft:EditorDraft={title,subtitle,author,authorMessage,content,authorIndentMode,previewMode};
+      const data=full?JSON.stringify(draft,null,2):content;
+      const blob=new Blob([data],{type:full?'application/json':'text/plain;charset=utf-8'});
+      const link=document.createElement('a');
+      link.download=full?'ari-manuscript.json':'ari-body.txt';
+      link.href=URL.createObjectURL(blob);
+      try { link.click(); setExportError(false); }
+      finally { window.setTimeout(()=>URL.revokeObjectURL(link.href),30000); }
+    } catch { setExportError(true); }
+  };
+  const exportsUI=<div className="export-controls">
+    <button type="button" onClick={()=>download(false)}>本文を書き出す（TXT）</button>
+    <button type="button" onClick={()=>download(true)}>全項目を書き出す（JSON）</button>
+    <small>平文のファイルです。保管先と保存結果を確認してください。</small>
+    {exportError && <p role="alert">書き出せません。各項目を手動でコピーしてください。</p>}
+  </div>;
   const failed=unsupported || conflict || saveState==='error';
-  const saveLabel = unsupported ? '同時編集の保護に未対応です。自動保存できません' :
+  const saveLabel = unreadable ? '保存原稿を読み込めません。自動保存を停止中' : unsupported ? '同時編集の保護に未対応です。自動保存できません' :
     conflict ? '別タブで変更されました。保存を停止中' :
     saveState==='error' ? '保存できません。原稿をコピーしてください' :
     !hydrated ? '原稿を読み込み中' : sample ? 'サンプル原稿' :
@@ -226,7 +247,7 @@ export default function Home() {
     <main className="studio draft-studio">
       <header className="commands">
         <strong>アリの穴 NEO</strong>
-        <span className="save-label" role={failed?'alert':'status'}>{saveLabel}</span>
+        <span className="save-label" role={failed?'alert':undefined}>{saveLabel}</span>
         <EditorHelp mode="local" area={area} preview={preview}/>
         {preview ? <ProofSelector layout={layout} setLayout={setLayout}/> : <>
           <button type="button" className="split-toggle" aria-pressed={split} onClick={()=>setSplit(!split)}>左右分割</button>
@@ -304,27 +325,33 @@ export default function Home() {
         <ProofToggle preview={preview} disabled={!hydrated} onToggle={()=>preview?back():open()}/>
       </header>
       {!hydrated ? <p>原稿を確認中…</p> : <>
-      {failed && <p className="save-warning">入力を別の場所にコピーしてから、保存済みの原稿を確認してください。詳しくは「使い方」をご覧ください。</p>}
+      {failed && <section className="save-warning">
+        <strong>{unreadable?'元の保存データを残しています。書き出せるのは画面上の入力だけです。':'この画面を閉じる前に、手元の入力を退避してください。'}</strong>
+        {exportsUI}
+        <button type="button" onClick={()=>document.querySelector<HTMLButtonElement>('.commands .editor-launch')?.click()}>対処方法</button>
+      </section>}
       {sample && !preview && <aside className="intro">
-        {welcome && <div><strong>ここで原稿を書き、仕上がりを確認できます。</strong>
-          <p>{!failed && '編集すると、このブラウザに平文で1件保存します。'}完成した本文はコピーしてアリの穴の投稿画面に貼り付けます。</p>
-          <button type="button" onClick={()=>document.querySelector<HTMLButtonElement>('.commands .editor-launch')?.click()}>使い方を見る</button>
+        <strong>{failed?'サンプルを表示中です。':'タイトルだけの編集でもサンプル本文を保存します。'}</strong>
+        {welcome && <div>
+          <p>{!failed && 'このブラウザに平文で1件保存。'}投稿は完成した本文をコピーして行います。</p>
+
           <button type="button" onClick={()=>{dismiss();area.current?.focus();}}>案内を閉じる</button></div>}
         <button type="button" onClick={blank}>白紙から始める</button>
       </aside>}
       <div className={preview?'proofing':split?'writing split':'writing'}>
         {!preview && <section className="draft-editor">
           <label className="title-row">タイトル<input value={title} placeholder={sample?"最初の読者（例）":"タイトルを入力"} onChange={e=>{markEdited();setTitle(e.target.value);}}/></label>
-          <details className="metadata">
+          <div className="info-row"><details className="metadata">
             <summary>原稿情報{subtitle||author||authorMessage?'（設定あり）':''}</summary>
             <label>副題<input value={subtitle} onChange={e=>{markEdited();setSubtitle(e.target.value);}}/></label>
             <label>作者名<input value={author} onChange={e=>{markEdited();setAuthor(e.target.value);}}/></label>
             <label>作者メッセージ<input value={authorMessage} onChange={e=>{markEdited();setAuthorMessage(e.target.value);}}/></label>
+            {!failed && exportsUI}
           </details>
-          <div className="counter">原稿　{bodyCharacters.toLocaleString()}字　{manuscriptPages || '0枚'}</div>
+          <div className="counter">原稿　{bodyCharacters.toLocaleString()}字　{manuscriptPages || '0枚'}</div></div>
           <AnnotationTools area={area} apply={apply} hint={hint} setHint={setHint}>
             <ManuscriptEditor ref={editor} area={area} value={content} apply={apply} setHint={setHint}>
-              <textarea ref={area} aria-label="本文" value={content} spellCheck={false}
+              <textarea ref={area} aria-label="本文" aria-describedby="annotation-hint" value={content} spellCheck={false}
                 placeholder="ここに本文を入力してください"
                 onChange={e=>{markEdited();setContent(e.target.value);setHint('');}} />
             </ManuscriptEditor>

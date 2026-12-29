@@ -88,5 +88,34 @@ body { background:#f5f5f7; }
 }
 
 .intro div { display:contents; }
-.intro button:last-child { background:#06c; color:white; border-color:#06c; }
+.intro > button:last-child { background:#06c; color:white; border-color:#06c; }
 .draft-editor .annotation-tools { margin-bottom:6px; }
+
+.info-row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; }
+.metadata[open] { flex-basis:100%; }
+.metadata summary { padding-inline:0; }
+.info-row .counter { padding-block:0; }
+.export-controls { display:flex; gap:6px; flex-wrap:wrap; margin:8px 0; }
+.export-controls small { flex-basis:100%; }
+.studio .export-controls button,.save-warning > button {
+  min-height:44px; border:1px solid #87878c; border-radius:8px; padding:6px 10px;
+  font:inherit; color:var(--a-text); background:var(--a-surface);
+}
+.studio .save-warning { border-inline-start:4px solid currentColor; }
+.studio .intro p { flex-basis:auto; }
+.studio .intro { gap:6px 12px; }
+@media(max-width:640px){
+  .studio .intro { line-height:1.4; }
+  .studio .intro button { font-size:14px; }
+  .draft-editor .annotation-tools[aria-label="選択した言葉に付ける"] > button { padding-inline:4px; }
+}
+@media (forced-colors:active) { .studio :focus-visible { outline-color:Highlight; } }
+
+.studio .draft-editor .annotation-tools { display:flex; justify-content:center; gap:6px; }
+.studio .draft-editor .annotation-tools[aria-label="選択した言葉に付ける"] { margin-block:8px; }
+@media(max-width:640px) {
+  .studio .draft-editor .annotation-tools { gap:3px; }
+  .studio .draft-editor .annotation-tools[aria-label="選択した言葉に付ける"] { margin-block:12px; }
+  .studio .info-row { padding-block:7px; }
+  .studio .draft-editor .annotation-tools[aria-label="選択した言葉に付ける"] { margin-top:22px; }
+}

@@ -7,13 +7,30 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: "22"
           cache: npm
+      - name: Check patch transport and reject unrelated files
+        run: |
+          set -euo pipefail
+          export GIT_INDEX_FILE="$RUNNER_TEMP/sync-index"
+          for file in styles/article-layout.css README.md; do
+            git read-tree HEAD
+            blob=$(printf '/* test */' | git hash-object -w --stdin)
+            git update-index --cacheinfo "100644,$blob,$file"
+            patch=$(git diff --cached --binary | base64 -w0)
+            git read-tree HEAD
+            if PATCH="$patch" bash verify-sync-patch.sh; then
+              test "$file" = styles/article-layout.css
+              test "$(git rev-parse ":$file")" = "$blob"
+            else
+              test "$file" = README.md
+            fi
+          done
       - run: npm ci
       - run: npm audit --audit-level=moderate
       - run: node sync-editor.mjs --check
@@ -21,7 +38,7 @@ jobs:
       - run: npm run build
 
       - name: Check out Ari for proof comparison
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: imagawatatsuya/ari-no-ana-neo
           path: .ari-reference
