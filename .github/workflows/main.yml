@@ -17,12 +17,15 @@ concurrency:
 
 jobs:
   build:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           ref: main
+          persist-credentials: false
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -37,6 +40,24 @@ jobs:
 
       - name: Build with Next.js
         run: npm run build
+
+      - name: Check out Ari for proof comparison
+        uses: actions/checkout@v4
+        with:
+          repository: imagawatatsuya/ari-no-ana-neo
+          path: .ari-reference
+          persist-credentials: false
+      - name: Verify proof layouts, editing and local draft retention
+        working-directory: .ari-reference
+        env:
+          ARI_EDITOR_OUT: ${{ github.workspace }}/out
+        run: |
+          git config --global --add url."https://github.com/".insteadOf "ssh://git@github.com/"
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+          npx playwright test --project online -g '単体エディタ'
+
+
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

@@ -4,7 +4,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnnotationTools, editPreviewNote, type Revision } from '@/components/AnnotationTools';
 import { ManuscriptEditor, type EditorHandle } from '@/components/ManuscriptEditor';
 import { FootnoteRenderer, FootnoteMode } from '@/components/FootnoteRenderer';
-import { focusPreviewPosition } from '@/components/usePreviewReturn';
+import { ArticleProof, ProofSelector, ProofToggle, countedManuscript, type ProofWidth } from '@/components/ArticleLayout';
+import { NearbyPreview } from '@/components/NearbyPreview';
+import { PreviewReturnButton } from '@/components/PreviewReturnButton';
+import { focusPreviewPosition, usePreviewReturn } from '@/components/usePreviewReturn';
 import {
   AuthorIndentMode,
   countBodyCharacters,
@@ -30,7 +33,7 @@ type EditorDraft = {
 
 const DEFAULT_TEXT = `ここは文章アリの穴NEO専用リアルタイム執筆環境です。
 
-本文を入力すると、右側に本番と同じ脚注・日本語組版が反映されます。
+本文を入力すると、プレビューに本番と同じ脚注・日本語組版が反映されます。
 自動字下げを有効にすると、本番と同じ規則で段落字下げを確認できます。
 
 脚注の例です[^1]。
@@ -38,23 +41,21 @@ const DEFAULT_TEXT = `ここは文章アリの穴NEO専用リアルタイム執�
 [^1]: 脚注本文です。
 `;
 
-const formatPreviewDate = (): string => {
-  const d = new Date();
-  const weekDays = ['日', '月', '火', '水', '木', '金', '土'];
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  const hours = String(d.getHours()).padStart(2, '0');
-  const minutes = String(d.getMinutes()).padStart(2, '0');
-  return `${year}/${month}/${day}(${weekDays[d.getDay()]}) ${hours}:${minutes}`;
-};
-
 export default function Home() {
   const area = useRef<HTMLTextAreaElement>(null);
   const editor = useRef<EditorHandle>(null);
   const [hint, setHint] = useState('');
+  const edited = useRef(false);
+  const changes = useRef(0);
+  const [editRevision,setRevision] = useState(0);
+  const markEdited = () => {
+    edited.current=true;
+    changes.current++;
+    setRevision(changes.current);
+  };
   const apply = (revision: Revision) => {
     const scroll = area.current?.scrollTop ?? 0;
+    if(revision.text!==content) markEdited();
     setContent(revision.text);
     setHint(revision.hint ?? '');
     requestAnimationFrame(() => editor.current?.reveal(revision, scroll));
@@ -71,10 +72,36 @@ export default function Home() {
   const [hydrated, setHydrated] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>('loading');
 
-  const previewDate = useMemo(() => formatPreviewDate(), []);
-  const bodyCharacters = useMemo(() => countBodyCharacters(content), [content]);
-  const manuscriptPages = useMemo(() => formatManuscriptPages(content), [content]);
+  const counted = useMemo(()=>countedManuscript(content),[content]);
+  const bodyCharacters = useMemo(() => countBodyCharacters(counted), [counted]);
+  const manuscriptPages = useMemo(() => formatManuscriptPages(counted), [counted]);
 
+  const [preview,setPreview] = useState(false);
+  const [layout,setLayout] = useState<ProofWidth>('auto');
+  const [split,setSplit] = useState(true);
+  const [wide,setWide] = useState(false);
+  useEffect(()=>{
+    const media=matchMedia('(min-width:1024px)');
+    const update=()=>setWide(media.matches);
+    update();
+    media.addEventListener('change',update);
+    return ()=>media.removeEventListener('change',update);
+  },[]);
+  const proof = usePreviewReturn(area,preview,()=>setPreview(true));
+  const open = () => { proof.capture(); setPreview(true); };
+
+  const back = (offset?:number,index?:number) => {
+    if (preview) { proof.returnAt(offset,index); setPreview(false); }
+    else if (area.current) {
+      const box=area.current;
+      focusPreviewPosition(box,offset??box.selectionStart,offset??box.selectionEnd,offset===undefined?box.scrollTop:-1);
+    }
+  };
+
+  // Never seed storage on mount. An unreadable or replaced draft must survive.
+  const baseline = useRef<string|null|undefined>(undefined);
+  const [unsupported,setUnsupported]=useState(false);
+  const [conflict,setConflict] = useState(false);
   useEffect(() => {
     try {
       const savedFootnoteMode = localStorage.getItem(FOOTNOTE_MODE_KEY);
@@ -83,20 +110,26 @@ export default function Home() {
       }
 
       const raw = localStorage.getItem(DRAFT_KEY);
-      if (raw) {
+      if (raw !== null) {
         const draft = JSON.parse(raw) as Partial<EditorDraft>;
-        if (typeof draft.content === 'string') setContent(draft.content);
+        if (typeof draft.content !== 'string' ||
+            [draft.title,draft.subtitle,draft.author,draft.authorMessage].some(v=>v!==undefined && typeof v!=='string') ||
+            (draft.authorIndentMode!==undefined && !['none','jisage','raw'].includes(draft.authorIndentMode)) ||
+            (draft.previewMode!==undefined && !['body','production'].includes(draft.previewMode))) throw Error();
+        setContent(draft.content);
         if (typeof draft.title === 'string') setTitle(draft.title);
         if (typeof draft.subtitle === 'string') setSubtitle(draft.subtitle);
         if (typeof draft.author === 'string') setAuthor(draft.author);
         if (typeof draft.authorMessage === 'string') setAuthorMessage(draft.authorMessage);
-        if (draft.authorIndentMode === 'none' || draft.authorIndentMode === 'jisage') {
+        if (draft.authorIndentMode === 'raw' || draft.authorIndentMode === 'none' || draft.authorIndentMode === 'jisage') {
           setAuthorIndentMode(draft.authorIndentMode);
         }
         if (draft.previewMode === 'body' || draft.previewMode === 'production') {
           setPreviewMode(draft.previewMode);
         }
       }
+      setUnsupported(!navigator.locks);
+      baseline.current = raw;
       setSaveState('saved');
     } catch {
       setSaveState('error');
@@ -106,30 +139,41 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (!hydrated) return;
-
-    setSaveState('saving');
-    const timer = window.setTimeout(() => {
-      const draft: EditorDraft = {
-        title,
-        subtitle,
-        author,
-        authorMessage,
-        content,
-        authorIndentMode,
-        previewMode,
-      };
-
+    const changed = (event:StorageEvent) => {
+      if (event.key!==DRAFT_KEY && event.key!==null) return;
       try {
-        localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
-        setSaveState('saved');
-      } catch {
-        setSaveState('error');
-      }
-    }, 250);
+        if (event.storageArea===localStorage && localStorage.getItem(DRAFT_KEY)!==baseline.current) setConflict(true);
+      } catch { setConflict(true); }
+    };
+    window.addEventListener('storage',changed);
+    return ()=>window.removeEventListener('storage',changed);
+  }, []);
 
-    return () => window.clearTimeout(timer);
-  }, [title, subtitle, author, authorMessage, content, authorIndentMode, previewMode, hydrated]);
+  useEffect(() => {
+    if (unsupported || !hydrated || !edited.current || baseline.current===undefined || conflict) return;
+    let live=true;
+    const draft:EditorDraft={title,subtitle,author,authorMessage,content,authorIndentMode,previewMode};
+    const save = () => {
+      if (!live || editRevision!==changes.current) return;
+      try {
+        if (localStorage.getItem(DRAFT_KEY)!==baseline.current) {setConflict(true);return;}
+        const raw=JSON.stringify({...JSON.parse(baseline.current??'{}'),...draft});
+        localStorage.setItem(DRAFT_KEY,raw);
+        baseline.current=raw;
+        edited.current=false;
+        setSaveState('saved');
+      } catch {setSaveState('error');}
+    };
+    setSaveState('saving');
+    void navigator.locks.request(DRAFT_KEY,save).catch(()=>{if(live)setSaveState('error');});
+    return ()=>{live=false;};
+  }, [title,subtitle,author,authorMessage,content,authorIndentMode,previewMode,hydrated,conflict,editRevision,unsupported]);
+
+  useEffect(()=>{
+    const protect=(e:BeforeUnloadEvent)=>{if(edited.current){e.preventDefault();e.returnValue='';}};
+    window.addEventListener('beforeunload',protect);
+    return ()=>window.removeEventListener('beforeunload',protect);
+  },[]);
 
   const handleFootnoteModeChange = (mode: FootnoteMode) => {
     setFootnoteMode(mode);
@@ -140,71 +184,48 @@ export default function Home() {
     }
   };
 
-  const clearDraft = () => {
+  const clearDraft = async () => {
+    if (!navigator.locks) return;
+    const atConfirmation=changes.current;
     if (!window.confirm('入力中の原稿と保存済み下書きを消去しますか？')) return;
-    setTitle('');
-    setSubtitle('');
-    setAuthor('');
-    setAuthorMessage('');
-    setContent('');
-    setAuthorIndentMode('none');
-    try {
-      localStorage.removeItem(DRAFT_KEY);
-    } catch {
-      // Ignore storage failures; state has already been cleared.
-    }
-  };
-
-  useEffect(() => {
-    const key = (event: KeyboardEvent) => {
-      if (event.isComposing || event.defaultPrevented || document.querySelector('[role="dialog"], .footnote-tooltip, .margin-layer')) return;
-      if ((event.target as Element)?.closest('input,textarea,select,button')) return;
-      if (event.key === 'Escape' || ((event.ctrlKey || event.metaKey) && event.key === 'Enter')) {
-        const box = area.current;
-        if (box) { event.preventDefault(); focusPreviewPosition(box, box.selectionStart, box.selectionEnd, box.scrollTop); }
+    const clear = () => {
+      if (atConfirmation!==changes.current) return;
+      if (edited.current || baseline.current===undefined || localStorage.getItem(DRAFT_KEY)!==baseline.current) {
+        setConflict(true); return;
       }
+      localStorage.removeItem(DRAFT_KEY);
+      baseline.current=null;
+      setTitle('');setSubtitle('');setAuthor('');setAuthorMessage('');setContent('');setHint('');
+      setAuthorIndentMode('none');setSaveState('saved');
     };
-    document.addEventListener('keydown', key);
-    return () => document.removeEventListener('keydown', key);
-  }, []);
-  const renderedBody = (
-    <FootnoteRenderer
-      content={content}
-      preview
-      onPreviewEdit={position => { if (area.current) focusPreviewPosition(area.current, position, position); }}
-      onEditNote={target => apply(editPreviewNote(content, target))}
-      indentMode="author"
-      authorIndentMode={authorIndentMode}
-      footnoteMode={footnoteMode}
-      formatBody={formatReaderBody}
-    />
-  );
-
-  const saveLabel =
-    saveState === 'loading' ? '下書き読込中' :
-    saveState === 'saving' ? '自動保存中…' :
-    saveState === 'error' ? '自動保存できません' :
-    '自動保存済み';
-
+    try { await navigator.locks.request(DRAFT_KEY,clear); }
+    catch { setSaveState('error'); }
+  };
+  const options = {
+    content, preview:true, indentMode:'author' as const, authorIndentMode, footnoteMode,
+    previewPosition:preview ? proof.previewPosition : null,
+    onPreviewEdit:back,
+    onEditNote:(target:Parameters<typeof editPreviewNote>[1])=>{
+      setPreview(false);
+      apply(editPreviewNote(content,target));
+    },
+  };
+  const saveLabel = unsupported ? '同時編集の保護に未対応です。自動保存できません' : conflict ? '別タブで変更されました。保存を停止中' :
+    saveState==='error' ? '保存できません。原稿をコピーしてください' :
+    saveState==='loading' ? '読込中' : saveState==='saving' ? '保存中…' : '端末に自動保存';
   return (
-    <main className="flex min-h-screen w-full flex-col bg-gray-50 text-gray-900">
-      <header className="flex min-h-14 shrink-0 items-center gap-3 border-b border-gray-300 bg-white px-4 py-2 md:px-6">
-        <h1 className="min-w-0 flex-1 truncate text-base font-bold text-gray-800 md:text-lg">
-          文章アリの穴NEO リアルタイム執筆環境
-        </h1>
-        <span className={`text-xs ${saveState === 'error' ? 'text-red-700' : 'text-gray-500'}`}>
-          {saveLabel}
-        </span>
-        <button
-          className="cursor-pointer rounded border border-gray-300 bg-gray-100 px-3 py-1 text-xs font-medium text-gray-700 hover:bg-gray-200"
-          onClick={() => setShowSettings((value) => !value)}
-          type="button"
-        >
-          ⚙ 設定
-        </button>
+    <main className="studio draft-studio">
+      <header className="commands">
+        <strong>アリの穴 NEO</strong>
+        <span role={unsupported||conflict||saveState==='error'?'alert':'status'}>{saveLabel}</span>
+        {preview ? <ProofSelector layout={layout} setLayout={setLayout}/> : <>
+          <button type="button" className="split-toggle" aria-pressed={split} onClick={()=>setSplit(!split)}>左右分割</button>
+          <button type="button" aria-expanded={showSettings} onClick={()=>setShowSettings(!showSettings)}>設定</button>
+        </>}
+        <ProofToggle preview={preview} disabled={!hydrated} onToggle={()=>preview?back():open()}/>
       </header>
-
-      {showSettings && (
+      {!hydrated ? <p>原稿を確認中…</p> : <>
+      {!preview && showSettings && (
         <section className="shrink-0 border-b border-amber-200 bg-amber-50 px-4 py-3 md:px-6">
           <div className="mx-auto grid max-w-6xl gap-3 lg:grid-cols-2">
             <div className="space-y-3 text-sm">
@@ -215,7 +236,7 @@ export default function Home() {
                     type="radio"
                     name="preview-mode"
                     checked={previewMode === 'production'}
-                    onChange={() => setPreviewMode('production')}
+                    onChange={() => {markEdited(); setPreviewMode('production');}}
                   />
                   本番表示
                 </label>
@@ -224,7 +245,7 @@ export default function Home() {
                     type="radio"
                     name="preview-mode"
                     checked={previewMode === 'body'}
-                    onChange={() => setPreviewMode('body')}
+                    onChange={() => {markEdited(); setPreviewMode('body');}}
                   />
                   本文のみ
                 </label>
@@ -237,7 +258,7 @@ export default function Home() {
                     type="radio"
                     name="indent-mode"
                     checked={authorIndentMode !== 'jisage'}
-                    onChange={() => setAuthorIndentMode('none')}
+                    onChange={() => {markEdited(); setAuthorIndentMode('none');}}
                   />
                   自動字下げなし
                 </label>
@@ -246,7 +267,7 @@ export default function Home() {
                     type="radio"
                     name="indent-mode"
                     checked={authorIndentMode === 'jisage'}
-                    onChange={() => setAuthorIndentMode('jisage')}
+                    onChange={() => {markEdited(); setAuthorIndentMode('jisage');}}
                   />
                   自動字下げあり
                 </label>
@@ -279,25 +300,25 @@ export default function Home() {
               <input
                 className="rounded border border-gray-300 bg-white px-3 py-2"
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => {markEdited(); setTitle(e.target.value);}}
                 placeholder="タイトル（本番表示用・任意）"
               />
               <input
                 className="rounded border border-gray-300 bg-white px-3 py-2"
                 value={subtitle}
-                onChange={(e) => setSubtitle(e.target.value)}
+                onChange={(e) => {markEdited(); setSubtitle(e.target.value);}}
                 placeholder="副題（任意）"
               />
               <input
                 className="rounded border border-gray-300 bg-white px-3 py-2"
                 value={author}
-                onChange={(e) => setAuthor(e.target.value)}
+                onChange={(e) => {markEdited(); setAuthor(e.target.value);}}
                 placeholder="作者名（任意）"
               />
               <input
                 className="rounded border border-gray-300 bg-white px-3 py-2"
                 value={authorMessage}
-                onChange={(e) => setAuthorMessage(e.target.value)}
+                onChange={(e) => {markEdited(); setAuthorMessage(e.target.value);}}
                 placeholder="作者メッセージ（任意）"
               />
             </div>
@@ -306,7 +327,7 @@ export default function Home() {
           <div className="mx-auto mt-3 flex max-w-6xl justify-end">
             <button
               type="button"
-              onClick={clearDraft}
+              disabled={unsupported || conflict || saveState!=='saved'} onClick={clearDraft}
               className="cursor-pointer rounded border border-red-300 bg-white px-3 py-1 text-xs text-red-700 hover:bg-red-50"
             >
               下書きを消去
@@ -315,80 +336,32 @@ export default function Home() {
         </section>
       )}
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
-        <section className="flex min-h-[42vh] min-w-0 flex-1 flex-col border-b border-gray-300 bg-white lg:min-h-0 lg:w-1/2 lg:border-b-0 lg:border-r">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-gray-200 bg-gray-100 px-4 py-2 text-xs text-gray-600">
-            <strong className="text-gray-700">原稿</strong>
-            <span>文字数 {bodyCharacters.toLocaleString()}（空白・改行除く）</span>
-            <span>入力 {content.length.toLocaleString()}</span>
-            <span>原稿用紙 {manuscriptPages || '0枚'}</span>
-          </div>
-          <AnnotationTools area={area} apply={apply} hint={hint} setHint={setHint}>
-          <ManuscriptEditor ref={editor} area={area} value={content} apply={apply} setHint={setHint}>
-          <textarea
-            ref={area}
-            aria-label="本文"
-            className="min-h-0 flex-1 resize-none p-5 font-mono text-sm leading-7 text-gray-800 focus:outline-none md:p-6"
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            placeholder="ここに本文を入力してください..."
-            spellCheck={false}
-          />
-          </ManuscriptEditor>
-          </AnnotationTools>
-        </section>
 
-        <section className="flex min-h-[42vh] min-w-0 flex-1 flex-col bg-white lg:min-h-0 lg:w-1/2">
-          <div className="shrink-0 border-b border-gray-200 bg-gray-100 px-4 py-2 text-xs font-bold uppercase tracking-wide text-gray-500">
-            {previewMode === 'production' ? 'Production Preview' : 'Realtime Preview'}
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto bg-white p-3 md:p-6">
-            {previewMode === 'production' ? (
-              <div className="production-preview-shell">
-                <table className="article-table">
-                  <tbody>
-                    <tr>
-                      <td className={title.trim() ? 'article-title' : 'article-title article-subtitle-empty'}>
-                        {title.trim() || '（タイトル未入力）'}
-                      </td>
-                    </tr>
-                    {manuscriptPages && (
-                      <tr>
-                        <td className="article-page-count">{manuscriptPages}</td>
-                      </tr>
-                    )}
-                    {subtitle.trim() && (
-                      <tr>
-                        <td className="article-subtitle">{subtitle.trim()}</td>
-                      </tr>
-                    )}
-                    <tr>
-                      <td className="article-body">{renderedBody}</td>
-                    </tr>
-                  </tbody>
-                </table>
-                <div className="article-date">{previewDate} 公開（予定）</div>
-                <div className="article-author">
-                  <b>■作者</b>
-                  <div className="article-author-value">{author.trim() || '名無し'}</div>
-                  {authorMessage.trim() && (
-                    <>
-                      <b className="article-message-heading">■メッセージ</b>
-                      <div className="article-author-value whitespace-pre-wrap">{authorMessage.trim()}</div>
-                    </>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <div className="article-body">{renderedBody}</div>
-            )}
-              <button type="button" className="preview-return-footer" onClick={() => {
-                const box = area.current;
-                if (box) focusPreviewPosition(box, box.selectionStart, box.selectionEnd, box.scrollTop);
-              }}>← 編集に戻る</button>
-          </div>
-        </section>
+      <div className={preview?'proofing':split?'writing split':'writing'}>
+        {!preview && <section className="draft-editor">
+          <div className="counter">原稿　{bodyCharacters.toLocaleString()}字　{manuscriptPages || '0枚'}</div>
+          <AnnotationTools area={area} apply={apply} hint={hint} setHint={setHint}>
+            <ManuscriptEditor ref={editor} area={area} value={content} apply={apply} setHint={setHint}>
+              <textarea ref={area} aria-label="本文" value={content} spellCheck={false}
+                placeholder="ここに本文を入力してください"
+                onChange={e=>{markEdited();setContent(e.target.value);setHint('');}} />
+            </ManuscriptEditor>
+          </AnnotationTools>
+          <NearbyPreview area={area} pointer={proof.pointer} onPreview={open}/>
+        </section>}
+        {(preview || (split && wide)) && <section className="proof-panel" aria-label="組版プレビュー">
+          {previewMode==='production' ? <ArticleProof {...options} layout={preview?layout:'auto'}
+            title={title || '（タイトル未入力）'} description={subtitle} /> :
+            <div className="draft-proof" data-layout={preview?layout:'auto'}>
+              <div className="site-shell proof-page"><div className="article-body"><FootnoteRenderer {...options} formatBody={formatReaderBody}/></div></div>
+            </div>}
+          {previewMode==='production' && (author || authorMessage) && <footer>
+            <strong>{author || '名無し'}</strong><p>{authorMessage}</p>
+          </footer>}
+          <PreviewReturnButton footer onReturn={()=>back()}/>
+        </section>}
       </div>
+      </>}
     </main>
   );
 }

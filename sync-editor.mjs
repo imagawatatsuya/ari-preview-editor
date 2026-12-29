@@ -7,6 +7,8 @@ import ts from 'typescript';
 import assert from 'node:assert/strict';
 
 const files = [
+  'components/ArticleLayout.tsx', 'components/NearbyPreview.tsx', 'components/PreviewReturnButton.tsx',
+  'styles/article-layout.css', 'lib/manuscriptCount.ts',
   'components/usePreviewReturn.ts', 'components/FootnoteRenderer.tsx',
   'components/AnnotationTools.tsx', 'components/ManuscriptEditor.tsx',
   'components/ManuscriptEditor.css', 'styles/footnote-renderer.css',
@@ -34,6 +36,9 @@ for (const path of files) {
   let buffer = normalize(path,check ? readFileSync(path) : git('show',commit+':'+src));
   if (!check && /\/(AnnotationTools|ManuscriptEditor)\.tsx$/.test(path)) {
     buffer = Buffer.from(buffer.toString().replaceAll('RefObject<HTMLTextAreaElement>', 'RefObject<HTMLTextAreaElement | null>'));
+  }
+  if (!check && path === 'components/ArticleLayout.tsx') {
+    buffer = Buffer.from(buffer.toString().replace("'../shared/editorIndentation'", "'../lib/editorIndentation'"));
   }
   if (/\.tsx?$/.test(path)) {
     const source = ts.createSourceFile(path,buffer.toString(),ts.ScriptTarget.Latest,true);

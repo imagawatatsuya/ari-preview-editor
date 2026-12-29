@@ -27,7 +27,7 @@
 
 表示ロジックの正本は `imagawatatsuya/ari-no-ana-neo` です。
 
-preview-editor 側で直接変更しない同期対象:
+記事の外枠と操作は ArticleLayout.tsx、NearbyPreview.tsx、PreviewReturnButton.tsx、版面は styles/article-layout.css、原稿枚数は lib/manuscriptCount.ts を本体から同期します。正確な一覧は sync-editor.mjs の files を参照してください。
 
 | ari-no-ana-neo | ari-preview-editor |
 |---|---|
@@ -59,6 +59,8 @@ workflow:
 5. 同期先で依存関係とビルドを検証
 6. 差分をmainにpushし、同じワークフローからPages配信を呼び出す
 
+PR と Pages 配信前に本体の公開記事と単体エディタを比較します。原稿には公開サンプルと合成データを使います。版面・校正・既存下書きの保持を確認できなければ配信を停止します。
+
 配信に失敗した場合は `main.yml` を手動実行できます。同期差分がない場合は配信を省略します。
 
 定期実行は毎時17分です。必要な場合は GitHub Actions から手動実行できます。
@@ -71,7 +73,7 @@ workflow:
 
 - `app/page.tsx` — 執筆UI
 - `app/globals.css` — preview-editor 固有画面 + 本番プレビュー補助
-- `lib/editorText.ts` — 文字数・原稿用紙換算など
+- `lib/editorText.ts` — 共通の文字数計算と字下げの再公開
 - `.github/workflows/main.yml` — GitHub Pages
 - `.github/workflows/sync-from-neo.yml` — 本体からのpull同期
 
