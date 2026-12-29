@@ -52,7 +52,9 @@ export default function Home() {
   const [conflict,setConflict] = useState(false);
   const [temporary,setTemporary]=useState(false);
   const [metadata,expand]=useState(false);
+  const [clearError,setClearError]=useState(false);
   const [importError,report]=useState('');
+  const changeSetting=()=>{if(!sample&&(baseline.current||edited.current))markEdited()};
   const markEdited = (meta=false) => {
     if(meta&&sample)setContent('');
     if(baseline.current!==undefined && !unsupported && !conflict) setSaveState('saving');
@@ -212,8 +214,9 @@ export default function Home() {
       setTitle('');setSubtitle('');setAuthor('');setAuthorMessage('');setContent('');setHint('');
       setAuthorIndentMode('none');setSaveState('empty');
     };
+    setClearError(false);
     try { await withLock(clear); }
-    catch { setSaveState('error'); }
+    catch { setClearError(true); }
   };
   const options = {
     content, preview:true, indentMode:'author' as const, authorIndentMode, footnoteMode,
@@ -292,7 +295,7 @@ export default function Home() {
     <main className="studio draft-studio">
       <header className="commands">
         <strong>アリの穴 NEO</strong>
-        <span className="save-label" role={failed?'alert':undefined}>{saveLabel}</span>
+        <span className="save-label" role={failed?"alert":"status"} aria-live={failed?"assertive":saveState==="saving"?"off":"polite"}>{saveLabel}</span>
         <EditorHelp mode="local" area={area} preview={preview}/>
         {preview ? <ProofSelector layout={layout} setLayout={setLayout}/> : <>
           <button type="button" className="split-toggle" aria-pressed={split} onClick={()=>setSplit(!split)}>左右分割</button>
@@ -304,7 +307,7 @@ export default function Home() {
                     type="radio"
                     name="preview-mode"
                     checked={previewMode === 'production'}
-                    onChange={() => {if(!sample&&(baseline.current||edited.current)) markEdited(); setPreviewMode('production');}}
+                    onChange={() => {changeSetting(); setPreviewMode('production');}}
                   />
                   本番表示
                 </label>
@@ -313,7 +316,7 @@ export default function Home() {
                     type="radio"
                     name="preview-mode"
                     checked={previewMode === 'body'}
-                    onChange={() => {if(!sample&&(baseline.current||edited.current)) markEdited(); setPreviewMode('body');}}
+                    onChange={() => {changeSetting(); setPreviewMode('body');}}
                   />
                   本文のみ
                 </label>
@@ -326,7 +329,7 @@ export default function Home() {
                     type="radio"
                     name="indent-mode"
                     checked={authorIndentMode !== 'jisage'}
-                    onChange={() => {if(!sample&&(baseline.current||edited.current)) markEdited(); setAuthorIndentMode('none');}}
+                    onChange={() => {changeSetting(); setAuthorIndentMode('none');}}
                   />
                   自動字下げなし
                 </label>
@@ -335,7 +338,7 @@ export default function Home() {
                     type="radio"
                     name="indent-mode"
                     checked={authorIndentMode === 'jisage'}
-                    onChange={() => {if(!sample&&(baseline.current||edited.current)) markEdited(); setAuthorIndentMode('jisage');}}
+                    onChange={() => {changeSetting(); setAuthorIndentMode('jisage');}}
                   />
                   自動字下げあり
                 </label>
@@ -366,13 +369,14 @@ export default function Home() {
             {!temporary&&<a href="?temporary=1" target="_blank" rel="noreferrer">一時編集を開く（別タブ・保存なし）</a>}
             <button type="button" className="erase"
               disabled={temporary || failed || sample || saveState!=='saved'} onClick={clearDraft}>下書きを消去</button>
+            {clearError&&<p role="alert">消去できませんでした。保存原稿を確認してください。</p>}
           </EditorPanel>}
         </>}
         <ProofToggle preview={preview} disabled={!hydrated} onToggle={()=>preview?back():open()}/>
       </header>
       {!hydrated ? <p>原稿を確認中…</p> : <>
       {failed && <section className="save-warning">
-        {saveState==="error"&&!unsupported&&!unreadable&&!conflict&&editRevision>0&&<button type="button" onClick={()=>{if(edited.current)markEdited();else setSaveState("saved")}}>保存を再試行</button>}
+        {saveState==="error"&&!unsupported&&!unreadable&&!conflict&&editRevision>0&&<button type="button" onClick={()=>markEdited()}>保存を再試行</button>}
         <strong>{unreadable?'元の保存データを残しています。書き出せるのは画面上の入力だけです。':'この画面を閉じる前に、手元の入力を退避してください。'}</strong>
         {exportsUI}
         <button type="button" onClick={()=>document.querySelector<HTMLButtonElement>('.commands .editor-launch')?.click()}>対処方法</button>
