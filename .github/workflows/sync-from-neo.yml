@@ -10,45 +10,68 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  pages: write
-  id-token: write
+  contents: read
+
+concurrency:
+  group: editor-sync
+  cancel-in-progress: false
 
 jobs:
-  sync:
+  verify:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
-      changed: ${{ steps.commit.outputs.changed }}
+      patch: ${{ steps.candidate.outputs.patch }}
+      source: ${{ steps.candidate.outputs.source }}
     steps:
-      - name: Checkout preview editor
-        uses: actions/checkout@v4
-
-      - name: Fetch production source
-        run: git clone --depth 1 https://github.com/imagawatatsuya/ari-no-ana-neo.git ../ari-no-ana-neo
-
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: git clone --depth 1 https://github.com/imagawatatsuya/ari-no-ana-neo.git ../ari-no-ana-neo
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: "22"
-          cache: npm
-      - run: npm ci
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
       - run: node sync-editor.mjs ../ari-no-ana-neo --stage
       - run: node sync-editor.mjs --check
-      - run: npm run build
-
-      - name: Commit changes
-        id: commit
+      - id: candidate
         run: |
-          SOURCE_SHA="$(git -C ../ari-no-ana-neo rev-parse --short HEAD)"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git diff --staged --quiet; then
-            echo "Already synchronized with ari-no-ana-neo@${SOURCE_SHA}"
-            exit 0
-          fi
-          git commit -m "sync: update editor from ari-no-ana-neo@${SOURCE_SHA}"
-          git push
-          echo "changed=true" >> "$GITHUB_OUTPUT"
+          if git diff --cached --quiet; then exit 0; fi
+          patch=$(git diff --cached --binary | base64 -w0)
+          test "${#patch}" -lt 120000
+          echo "patch=$patch" >> "$GITHUB_OUTPUT"
+          echo "source=$(git -C ../ari-no-ana-neo rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - if: steps.candidate.outputs.patch != ''
+        run: |
+          npm run lint
+          npm run build
+          cd ../ari-no-ana-neo
+          git config --global --add url."https://github.com/".insteadOf "ssh://git@github.com/"
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+          ARI_EDITOR_OUT="$GITHUB_WORKSPACE/out" npx playwright test --project online -g '単体エディタ'
+  publish:
+    needs: verify
+    if: needs.verify.outputs.patch != ''
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Apply only verified shared files without running candidate code
+        env:
+          PATCH: ${{ needs.verify.outputs.patch }}
+          SOURCE: ${{ needs.verify.outputs.source }}
+        run: |
+          test "$(git ls-remote https://github.com/imagawatatsuya/ari-no-ana-neo.git refs/heads/main | cut -f1)" = "$SOURCE"
+          bash verify-sync-patch.sh
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Sync verified editor assets from $SOURCE"
+          git push origin HEAD:main
   deploy:
-    needs: sync
-    if: needs.sync.outputs.changed == 'true'
+    needs: publish
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     uses: ./.github/workflows/main.yml
