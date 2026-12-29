@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AnnotationTools, editPreviewNote, type Revision } from '@/components/AnnotationTools';
+import { EditorPanel, EditorHelp, editorSample, AnnotationTools, editPreviewNote, type Revision } from '@/components/AnnotationTools';
 import { ManuscriptEditor, type EditorHandle } from '@/components/ManuscriptEditor';
 import { FootnoteRenderer, FootnoteMode } from '@/components/FootnoteRenderer';
 import { ArticleProof, ProofSelector, ProofToggle, countedManuscript, type ProofWidth } from '@/components/ArticleLayout';
@@ -19,7 +19,7 @@ const FOOTNOTE_MODE_KEY = 'ari_footnote_mode';
 const DRAFT_KEY = 'ari_preview_editor_draft_v2';
 
 type PreviewMode = 'body' | 'production';
-type SaveState = 'loading' | 'saving' | 'saved' | 'error';
+type SaveState = 'empty' | 'loading' | 'saving' | 'saved' | 'error';
 
 type EditorDraft = {
   title: string;
@@ -31,16 +31,6 @@ type EditorDraft = {
   previewMode: PreviewMode;
 };
 
-const DEFAULT_TEXT = `ここは文章アリの穴NEO専用リアルタイム執筆環境です。
-
-本文を入力すると、プレビューに本番と同じ脚注・日本語組版が反映されます。
-自動字下げを有効にすると、本番と同じ規則で段落字下げを確認できます。
-
-脚注の例です[^1]。
-
-[^1]: 脚注本文です。
-`;
-
 export default function Home() {
   const area = useRef<HTMLTextAreaElement>(null);
   const editor = useRef<EditorHandle>(null);
@@ -48,7 +38,14 @@ export default function Home() {
   const edited = useRef(false);
   const changes = useRef(0);
   const [editRevision,setRevision] = useState(0);
+  const [sample,setSample]=useState(false);
+  const [welcome,setWelcome]=useState(false);
+  const baseline = useRef<string|null|undefined>(undefined);
+  const [unsupported,setUnsupported]=useState(false);
+  const [conflict,setConflict] = useState(false);
   const markEdited = () => {
+    if(baseline.current!==undefined && !unsupported && !conflict) setSaveState('saving');
+    setSample(false); setWelcome(false);
     edited.current=true;
     changes.current++;
     setRevision(changes.current);
@@ -64,11 +61,10 @@ export default function Home() {
   const [subtitle, setSubtitle] = useState('');
   const [author, setAuthor] = useState('');
   const [authorMessage, setAuthorMessage] = useState('');
-  const [content, setContent] = useState(DEFAULT_TEXT);
+  const [content, setContent] = useState('');
   const [authorIndentMode, setAuthorIndentMode] = useState<AuthorIndentMode>('none');
   const [footnoteMode, setFootnoteMode] = useState<FootnoteMode>('scroll');
   const [previewMode, setPreviewMode] = useState<PreviewMode>('production');
-  const [showSettings, setShowSettings] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>('loading');
 
@@ -99,9 +95,6 @@ export default function Home() {
   };
 
   // Never seed storage on mount. An unreadable or replaced draft must survive.
-  const baseline = useRef<string|null|undefined>(undefined);
-  const [unsupported,setUnsupported]=useState(false);
-  const [conflict,setConflict] = useState(false);
   useEffect(() => {
     try {
       const savedFootnoteMode = localStorage.getItem(FOOTNOTE_MODE_KEY);
@@ -127,6 +120,10 @@ export default function Home() {
         if (draft.previewMode === 'body' || draft.previewMode === 'production') {
           setPreviewMode(draft.previewMode);
         }
+      }
+      if (raw===null) {
+        const show=localStorage.getItem('ari_editor_intro_v1')!=='closed';
+        setContent(editorSample); setSample(true); setWelcome(show);
       }
       setUnsupported(!navigator.locks);
       baseline.current = raw;
@@ -196,7 +193,7 @@ export default function Home() {
       localStorage.removeItem(DRAFT_KEY);
       baseline.current=null;
       setTitle('');setSubtitle('');setAuthor('');setAuthorMessage('');setContent('');setHint('');
-      setAuthorIndentMode('none');setSaveState('saved');
+      setAuthorIndentMode('none');setSaveState('empty');
     };
     try { await navigator.locks.request(DRAFT_KEY,clear); }
     catch { setSaveState('error'); }
@@ -210,25 +207,30 @@ export default function Home() {
       apply(editPreviewNote(content,target));
     },
   };
-  const saveLabel = unsupported ? '同時編集の保護に未対応です。自動保存できません' : conflict ? '別タブで変更されました。保存を停止中' :
+  const failed=unsupported || conflict || saveState==='error';
+  const saveLabel = unsupported ? '同時編集の保護に未対応です。自動保存できません' :
+    conflict ? '別タブで変更されました。保存を停止中' :
     saveState==='error' ? '保存できません。原稿をコピーしてください' :
-    saveState==='loading' ? '読込中' : saveState==='saving' ? '保存中…' : '端末に自動保存';
+    !hydrated ? '原稿を読み込み中' : sample ? 'サンプル原稿' :
+    saveState==='saving' ? '保存中…' : saveState==='empty' ? '未入力' : '✓ この端末に保存済み';
+  const dismiss = () => {
+    setWelcome(false);
+    try {localStorage.setItem('ari_editor_intro_v1','closed');} catch { /* Dismiss for this visit. */ }
+  };
+  const blank = () => {
+    if(!sample) return;
+    dismiss(); setSample(false); setContent(''); setHint(''); setSaveState('empty');
+    requestAnimationFrame(()=>area.current?.focus());
+  };
   return (
     <main className="studio draft-studio">
       <header className="commands">
         <strong>アリの穴 NEO</strong>
-        <span role={unsupported||conflict||saveState==='error'?'alert':'status'}>{saveLabel}</span>
+        <span className="save-label" role={failed?'alert':'status'}>{saveLabel}</span>
+        <EditorHelp mode="local" area={area} preview={preview}/>
         {preview ? <ProofSelector layout={layout} setLayout={setLayout}/> : <>
           <button type="button" className="split-toggle" aria-pressed={split} onClick={()=>setSplit(!split)}>左右分割</button>
-          <button type="button" aria-expanded={showSettings} onClick={()=>setShowSettings(!showSettings)}>設定</button>
-        </>}
-        <ProofToggle preview={preview} disabled={!hydrated} onToggle={()=>preview?back():open()}/>
-      </header>
-      {!hydrated ? <p>原稿を確認中…</p> : <>
-      {!preview && showSettings && (
-        <section className="shrink-0 border-b border-amber-200 bg-amber-50 px-4 py-3 md:px-6">
-          <div className="mx-auto grid max-w-6xl gap-3 lg:grid-cols-2">
-            <div className="space-y-3 text-sm">
+          {hydrated && <EditorPanel label="設定">
               <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <legend className="mb-1 font-bold text-gray-700">プレビュー</legend>
                 <label className="flex cursor-pointer items-center gap-1">
@@ -236,7 +238,7 @@ export default function Home() {
                     type="radio"
                     name="preview-mode"
                     checked={previewMode === 'production'}
-                    onChange={() => {markEdited(); setPreviewMode('production');}}
+                    onChange={() => {if(!sample) markEdited(); setPreviewMode('production');}}
                   />
                   本番表示
                 </label>
@@ -245,7 +247,7 @@ export default function Home() {
                     type="radio"
                     name="preview-mode"
                     checked={previewMode === 'body'}
-                    onChange={() => {markEdited(); setPreviewMode('body');}}
+                    onChange={() => {if(!sample) markEdited(); setPreviewMode('body');}}
                   />
                   本文のみ
                 </label>
@@ -258,7 +260,7 @@ export default function Home() {
                     type="radio"
                     name="indent-mode"
                     checked={authorIndentMode !== 'jisage'}
-                    onChange={() => {markEdited(); setAuthorIndentMode('none');}}
+                    onChange={() => {if(!sample) markEdited(); setAuthorIndentMode('none');}}
                   />
                   自動字下げなし
                 </label>
@@ -267,7 +269,7 @@ export default function Home() {
                     type="radio"
                     name="indent-mode"
                     checked={authorIndentMode === 'jisage'}
-                    onChange={() => {markEdited(); setAuthorIndentMode('jisage');}}
+                    onChange={() => {if(!sample) markEdited(); setAuthorIndentMode('jisage');}}
                   />
                   自動字下げあり
                 </label>
@@ -294,51 +296,31 @@ export default function Home() {
                   ツールチップ
                 </label>
               </fieldset>
-            </div>
 
-            <div className="grid gap-2 text-sm sm:grid-cols-2">
-              <input
-                className="rounded border border-gray-300 bg-white px-3 py-2"
-                value={title}
-                onChange={(e) => {markEdited(); setTitle(e.target.value);}}
-                placeholder="タイトル（本番表示用・任意）"
-              />
-              <input
-                className="rounded border border-gray-300 bg-white px-3 py-2"
-                value={subtitle}
-                onChange={(e) => {markEdited(); setSubtitle(e.target.value);}}
-                placeholder="副題（任意）"
-              />
-              <input
-                className="rounded border border-gray-300 bg-white px-3 py-2"
-                value={author}
-                onChange={(e) => {markEdited(); setAuthor(e.target.value);}}
-                placeholder="作者名（任意）"
-              />
-              <input
-                className="rounded border border-gray-300 bg-white px-3 py-2"
-                value={authorMessage}
-                onChange={(e) => {markEdited(); setAuthorMessage(e.target.value);}}
-                placeholder="作者メッセージ（任意）"
-              />
-            </div>
-          </div>
-
-          <div className="mx-auto mt-3 flex max-w-6xl justify-end">
-            <button
-              type="button"
-              disabled={unsupported || conflict || saveState!=='saved'} onClick={clearDraft}
-              className="cursor-pointer rounded border border-red-300 bg-white px-3 py-1 text-xs text-red-700 hover:bg-red-50"
-            >
-              下書きを消去
-            </button>
-          </div>
-        </section>
-      )}
-
-
+            <button type="button" className="erase"
+              disabled={failed || sample || saveState!=='saved'} onClick={clearDraft}>下書きを消去</button>
+          </EditorPanel>}
+        </>}
+        <ProofToggle preview={preview} disabled={!hydrated} onToggle={()=>preview?back():open()}/>
+      </header>
+      {!hydrated ? <p>原稿を確認中…</p> : <>
+      {failed && <p className="save-warning">入力を別の場所にコピーしてから、保存済みの原稿を確認してください。詳しくは「使い方」をご覧ください。</p>}
+      {sample && !preview && <aside className="intro">
+        {welcome && <div><strong>ここで原稿を書き、仕上がりを確認できます。</strong>
+          <p>{!failed && '編集すると、このブラウザに平文で1件保存します。'}完成した本文はコピーしてアリの穴の投稿画面に貼り付けます。</p>
+          <button type="button" onClick={()=>document.querySelector<HTMLButtonElement>('.commands .editor-launch')?.click()}>使い方を見る</button>
+          <button type="button" onClick={()=>{dismiss();area.current?.focus();}}>案内を閉じる</button></div>}
+        <button type="button" onClick={blank}>白紙から始める</button>
+      </aside>}
       <div className={preview?'proofing':split?'writing split':'writing'}>
         {!preview && <section className="draft-editor">
+          <label className="title-row">タイトル<input value={title} placeholder={sample?"最初の読者（例）":"タイトルを入力"} onChange={e=>{markEdited();setTitle(e.target.value);}}/></label>
+          <details className="metadata">
+            <summary>原稿情報{subtitle||author||authorMessage?'（設定あり）':''}</summary>
+            <label>副題<input value={subtitle} onChange={e=>{markEdited();setSubtitle(e.target.value);}}/></label>
+            <label>作者名<input value={author} onChange={e=>{markEdited();setAuthor(e.target.value);}}/></label>
+            <label>作者メッセージ<input value={authorMessage} onChange={e=>{markEdited();setAuthorMessage(e.target.value);}}/></label>
+          </details>
           <div className="counter">原稿　{bodyCharacters.toLocaleString()}字　{manuscriptPages || '0枚'}</div>
           <AnnotationTools area={area} apply={apply} hint={hint} setHint={setHint}>
             <ManuscriptEditor ref={editor} area={area} value={content} apply={apply} setHint={setHint}>
@@ -351,7 +333,7 @@ export default function Home() {
         </section>}
         {(preview || (split && wide)) && <section className="proof-panel" aria-label="組版プレビュー">
           {previewMode==='production' ? <ArticleProof {...options} layout={preview?layout:'auto'}
-            title={title || '（タイトル未入力）'} description={subtitle} /> :
+            title={title || (sample?'最初の読者':'（タイトル未入力）')} description={subtitle} /> :
             <div className="draft-proof" data-layout={preview?layout:'auto'}>
               <div className="site-shell proof-page"><div className="article-body"><FootnoteRenderer {...options} formatBody={formatReaderBody}/></div></div>
             </div>}
