@@ -8,9 +8,9 @@
 html { font-size:var(--font-root); }
 body { margin:0; }
 .studio > section :is(fieldset,legend) { padding:0; margin:0; border:0; }
-.studio > section input { border:1px solid #aaa; font:inherit; }
+.studio > section input:not(.space-tools input) { border:1px solid #aaa; font:inherit; }
 .studio > section input[type=radio] { border:0; }
-.studio > section :is(input,button) { border-radius:6px; }
+.studio > section :is(input,button):not(:where(.space-tools *)) { border-radius:6px; }
 .draft-proof a { color:var(--link); text-decoration:none; }
 .draft-proof a:hover { text-decoration:underline; }
 body { background:#f5f5f7; }
@@ -22,7 +22,7 @@ body { background:#f5f5f7; }
 .commands { position:sticky; top:0; z-index:6; background:white; border-bottom:1px solid var(--a-line); }
 .commands .save-label { color:var(--a-muted); font-size:13px; margin-right:auto; }
 .commands [role=alert] { color:#a2221a; }
-.commands :is(button,select),.studio>section button {
+.commands :is(button,select),.studio>section button:not(.space-tools button) {
   font:inherit; border:1px solid var(--a-line); background:white; min-height:44px;
   border-radius:9px; padding:6px 12px; cursor:pointer;
 }
@@ -51,7 +51,7 @@ body { background:#f5f5f7; }
   .commands strong { display:none; }
   .commands :is(button,select) { padding:4px 7px; }
   .draft-editor { padding-inline:8px; }
-  .studio>section input { min-width:0; font-size:16px; }
+  .studio>section input:not(.space-tools input) { min-width:0; font-size:16px; }
 }
 
 .intro,.save-warning { padding:12px 16px; background:#eef5ff; border-bottom:1px solid var(--a-line); }
@@ -60,7 +60,7 @@ body { background:#f5f5f7; }
 .intro button,.metadata summary { cursor:pointer; min-height:44px; font:inherit; padding:8px; }
 .intro button { border-radius:8px; background:var(--a-surface); color:var(--a-text); border:1px solid #858590; }
 .title-row,.metadata label { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:10px; }
-.draft-editor label input { font:inherit; min-height:44px; min-width:0; flex:1 1 12em; padding:6px 10px; border:1px solid #808088; border-radius:8px; }
+.draft-editor :is(.title-row,.metadata) input { font:inherit; min-height:44px; min-width:0; flex:1 1 12em; padding:6px 10px; border:1px solid #808088; border-radius:8px; }
 .commands .erase { color:#ad1a18; }
 .commands .editor-panel { font-size:1rem; }
 @media (max-width:640px) {
