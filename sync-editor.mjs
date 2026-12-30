@@ -7,6 +7,7 @@ import ts from 'typescript';
 import assert from 'node:assert/strict';
 
 const files = [
+  'components/ManuscriptFile.tsx', 'lib/manuscriptFile.ts',
   'components/ArticleLayout.tsx', 'components/NearbyPreview.tsx', 'components/PreviewReturnButton.tsx',
   'styles/article-layout.css', 'lib/manuscriptCount.ts',
   'components/usePreviewReturn.ts', 'components/FootnoteRenderer.tsx',
