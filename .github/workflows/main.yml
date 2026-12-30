@@ -54,7 +54,7 @@ jobs:
         run: |
           git config --global --add url."https://github.com/".insteadOf "ssh://git@github.com/"
           npm ci --ignore-scripts
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium webkit
           npx playwright test --project online -g '単体エディタ'
 
 
