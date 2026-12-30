@@ -1,5 +1,7 @@
 'use client';
 
+import { FileExports, FileInput } from '@/components/ManuscriptFile';
+import type { Manuscript as EditorDraft } from '@/lib/manuscriptFile';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { EditorPanel, EditorHelp, editorSample, AnnotationTools, editPreviewNote, type Revision } from '@/components/AnnotationTools';
 import { manuscriptInput, WritingDisplay, ManuscriptEditor, type EditorHandle } from '@/components/ManuscriptEditor';
@@ -21,15 +23,7 @@ const DRAFT_KEY = 'ari_preview_editor_draft_v2';
 type PreviewMode = 'body' | 'production';
 type SaveState = 'empty' | 'loading' | 'saving' | 'saved' | 'error';
 
-type EditorDraft = {
-  title: string;
-  subtitle: string;
-  author: string;
-  authorMessage: string;
-  content: string;
-  authorIndentMode: AuthorIndentMode;
-  previewMode: PreviewMode;
-};
+
 
 function withLock(task:()=>void,controller=new AbortController()){
   const timer=setTimeout(()=>controller.abort(),4000);
@@ -48,12 +42,10 @@ export default function Home() {
   const baseline = useRef<string|null|undefined>(undefined);
   const [unsupported,setUnsupported]=useState(false);
   const [unreadable,setUnreadable]=useState(false);
-  const [exportError,setExportError]=useState(false);
   const [conflict,setConflict] = useState(false);
   const [temporary,setTemporary]=useState(false);
   const [metadata,expand]=useState(false);
   const [clearError,setClearError]=useState(false);
-  const [importError,report]=useState('');
   const changeSetting=()=>{if(!sample&&(baseline.current||edited.current))markEdited()};
   const markEdited = (meta=false) => {
     if(meta&&sample)setContent('');
@@ -210,7 +202,7 @@ export default function Home() {
         setConflict(true); return;
       }
       localStorage.removeItem(DRAFT_KEY);
-      baseline.current=null;
+      changes.current++;baseline.current=null;
       setTitle('');setSubtitle('');setAuthor('');setAuthorMessage('');setContent('');setHint('');
       setAuthorIndentMode('none');setSaveState('empty');
     };
@@ -227,55 +219,29 @@ export default function Home() {
       apply(editPreviewNote(content,target));
     },
   };
-  // Generate only on request. Never use manuscript text in a file name or URL.
-  const download=(full:boolean)=>{
-    try {
-      const draft:EditorDraft={title,subtitle,author,authorMessage,content,authorIndentMode,previewMode};
-      const data=full?JSON.stringify(draft,null,2):content;
-      const blob=new Blob([data],{type:full?'application/json':'text/plain;charset=utf-8'});
-      const link=document.createElement('a');
-      link.download=full?'ari-manuscript.json':'ari-body.txt';
-      link.href=URL.createObjectURL(blob);
-      try { link.click(); setExportError(false); }
-      finally { window.setTimeout(()=>URL.revokeObjectURL(link.href),30000); }
-    } catch { setExportError(true); }
-  };
-  async function importFile(file:File){
-    report('');
-    const at=changes.current;
-    try{
-      if(!file.size||file.size>2097152||!/[.](txt|json)$/i.test(file.name))throw Error();
-      const text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
-      const txt=/[.]txt$/i.test(file.name);
-      const draft:EditorDraft=txt?{title,subtitle,author,authorMessage,content:text,authorIndentMode,previewMode}:JSON.parse(text);
-      if(!draft||typeof draft!=='object'||Object.keys(draft).length!==7||
-        [draft.title,draft.subtitle,draft.author,draft.authorMessage,draft.content].some(v=>typeof v!=='string'||v.includes('\0'))||
-        !['raw','jisage','none'].includes(draft.authorIndentMode)||!['body','production'].includes(draft.previewMode))throw Error();
-      if(at!==changes.current)throw Error();
-      if(!confirm((txt?'本文':'全項目')+'を置き換えます。'+(temporary?'このタブだけで編集します。':'この端末の保存原稿も置き換えます。')+'よろしいですか？'))return;
-      const replace=()=>{
-        if(at!==changes.current)throw Error();
-        if(!temporary){
-          if(edited.current||baseline.current===undefined||localStorage.getItem(DRAFT_KEY)!==baseline.current)throw Error();
-          const raw=JSON.stringify(draft);
-          localStorage.setItem(DRAFT_KEY,raw);baseline.current=raw;
-          setSaveState('saved');
-        }
-        changes.current++;edited.current=temporary;
-        setSample(false);setWelcome(false);setHint('');
-        setContent(draft.content);setTitle(draft.title);setSubtitle(draft.subtitle);setAuthor(draft.author);
-        setAuthorMessage(draft.authorMessage);setAuthorIndentMode(draft.authorIndentMode);setPreviewMode(draft.previewMode);
-        requestAnimationFrame(()=>area.current?.focus());
-      };
-      if(temporary)replace();else await withLock(replace);
-    }catch{report('読み込みを中止しました。形式・サイズ・別タブの変更を確認してください。')}
+  const draft:EditorDraft={title,subtitle,author,authorMessage,content,authorIndentMode,previewMode};
+  const exportsUI=<FileExports draft={draft}/>;
+  const imports=useRef(0);
+  useEffect(()=>()=>{imports.current++},[]);
+  async function replaceDraft(next:EditorDraft,valid:()=>boolean){
+    const at=changes.current, token=++imports.current;
+    const replace=()=>{
+      if(!valid() || at!==changes.current || token!==imports.current || !area.current?.isConnected)throw Error();
+      if(!temporary){
+        if(edited.current||baseline.current===undefined||localStorage.getItem(DRAFT_KEY)!==baseline.current)throw Error();
+        const raw=JSON.stringify(next);
+        localStorage.setItem(DRAFT_KEY,raw);
+        baseline.current=raw;
+        setSaveState('saved');
+      }
+      changes.current++;edited.current=temporary;
+      setSample(false);setWelcome(false);setHint('');
+      setContent(next.content);setTitle(next.title);setSubtitle(next.subtitle);setAuthor(next.author);
+      setAuthorMessage(next.authorMessage);setAuthorIndentMode(next.authorIndentMode);setPreviewMode(next.previewMode);
+      requestAnimationFrame(()=>area.current?.focus());
+    };
+    if(temporary)replace();else await withLock(replace);
   }
-  const exportsUI=<div className="export-controls">
-    <button type="button" onClick={()=>download(false)}>本文を書き出す（TXT）</button>
-    <button type="button" onClick={()=>download(true)}>全項目を書き出す（JSON）</button>
-    <small>平文のファイルです。保管先と保存結果を確認してください。</small>
-    {exportError && <p role="alert">書き出せません。各項目を手動でコピーしてください。</p>}
-  </div>;
   const failed=unsupported || conflict || saveState==='error';
   const saveLabel = temporary?'一時編集 · 保存なし':unreadable ? '保存原稿を読み込めません。自動保存を停止中' : unsupported ? '同時編集の保護に未対応です。自動保存できません' :
     conflict ? '別タブで変更されました。保存を停止中' :
@@ -288,7 +254,7 @@ export default function Home() {
   };
   const blank = () => {
     if(!sample) return;
-    dismiss(); setSample(false); setContent(''); setHint(''); setSaveState('empty');
+    changes.current++;dismiss(); setSample(false); setContent(''); setHint(''); setSaveState('empty');
     requestAnimationFrame(()=>area.current?.focus());
   };
   return (
@@ -296,7 +262,13 @@ export default function Home() {
     <main className="studio draft-studio">
       <header className="commands">
         <strong>アリの穴 NEO</strong>
-        <span className="save-label" role={failed?"alert":"status"} aria-live={failed?"assertive":saveState==="saving"?"off":"polite"}>{saveLabel}</span>
+        <span className="save-label" role={failed?"alert":"status"} aria-live={failed?"assertive":saveState==="saving"?"off":"polite"}><span>{saveLabel}</span>{!failed&&!sample&&!temporary&&saveState==="saved"&&"（ブラウザ内）"}</span>
+        {hydrated&&<EditorPanel label="保存先">
+          <p>{temporary?'このタブを閉じると入力は消えます。閉じる前に書き出してください。':'原稿はこのブラウザに平文で1件保存します。サイトデータを消すと失われます。同じサイトの別アプリや共用端末の利用者から読める場合があります。'}</p>
+          {!failed&&<p>編集中は本文のすぐ下から書き出せます。</p>}
+          {preview&&!failed&&exportsUI}
+          {!temporary&&<a className="temporary-link" href="?temporary=1" target="_blank" rel="noreferrer">一時編集を開く（別タブ・保存なし）</a>}
+        </EditorPanel>}
         <EditorHelp mode="local" area={area} preview={preview}/>
         {preview ? <ProofSelector layout={layout} setLayout={setLayout}/> : <>
           <button type="button" className="split-toggle" aria-pressed={split} onClick={()=>setSplit(!split)}>左右分割</button>
@@ -380,13 +352,14 @@ export default function Home() {
         {saveState==="error"&&!unsupported&&!unreadable&&!conflict&&editRevision>0&&<button type="button" onClick={()=>markEdited()}>保存を再試行</button>}
         <strong>{unreadable?'元の保存データを残しています。書き出せるのは画面上の入力だけです。':'この画面を閉じる前に、手元の入力を退避してください。'}</strong>
         {exportsUI}
-        <button type="button" onClick={()=>document.querySelector<HTMLButtonElement>('.commands .editor-launch')?.click()}>対処方法</button>
+        <button type="button" onClick={()=>document.querySelector<HTMLButtonElement>('.commands .editor-help .editor-launch')?.click()}>対処方法</button>
       </section>}
       {sample && !preview && <aside className="intro">
         <strong>{failed?'サンプルを表示中です。':'タイトルなどの入力で例文が消えます。'}</strong>
         {welcome && <div>
-          <p>{!failed && 'このブラウザに平文で1件保存。'}投稿は完成した本文をコピーして行います。</p>
+          <p>{!failed && 'このブラウザに平文で1件保存。'}Ariの新規投稿には原稿JSONを使えます。</p>
 
+          <a className="temporary-link" href="?temporary=1" target="_blank" rel="noreferrer">一時編集を開く（保存なし）</a>
           <button type="button" onClick={()=>{dismiss();area.current?.focus();}}>案内を閉じる</button></div>}
         <button type="button" onClick={blank}>白紙から始める</button>
       </aside>}
@@ -399,11 +372,9 @@ export default function Home() {
             <label>作者名<input {...manuscriptInput} value={author} onChange={e=>{markEdited(true);setAuthor(e.target.value);}}/></label>
             <label>作者メッセージ<input {...manuscriptInput} value={authorMessage} onChange={e=>{markEdited(true);setAuthorMessage(e.target.value);}}/></label>
             {!failed && <>
-              <label>原稿を読み込む（UTF-8 TXT・書き出したJSON、2 MiBまで）
-                <input type="file" accept=".txt,.json" disabled={saveState==='saving'}
-                  onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void importFile(file)}}/>
-              </label>
-              {importError&&<p role="alert">{importError}</p>}{exportsUI}</>}
+              <FileInput draft={draft} disabled={saveState==='saving'} apply={replaceDraft}
+                notice={temporary?'このタブの入力を置き換えます。':'このブラウザの保存原稿も置き換えます。'}/>
+              </>}
           </details>
           <div className="counter">原稿　{bodyCharacters.toLocaleString()}字　{manuscriptPages || '0枚'}</div></div>
           <AnnotationTools area={area} apply={apply} hint={hint} setHint={setHint}>
@@ -412,6 +383,7 @@ export default function Home() {
                 placeholder="ここに本文を入力してください"
                 onChange={e=>{markEdited();setContent(e.target.value);setHint('');}} />
             </ManuscriptEditor>
+            {!failed&&exportsUI}
           </AnnotationTools>
           <NearbyPreview area={area} pointer={proof.pointer} onPreview={open}/>
         </section>}

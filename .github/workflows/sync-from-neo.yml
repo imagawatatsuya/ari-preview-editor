@@ -28,13 +28,28 @@ jobs:
         with:
           persist-credentials: false
       - run: git clone --depth 1 https://github.com/imagawatatsuya/ari-no-ana-neo.git ../ari-no-ana-neo
+      - name: Skip scheduled installs when all shared inputs are unchanged
+        id: inputs
+        if: github.event_name == 'schedule'
+        run: |
+          set -euo pipefail
+          source=$(jq -er '.commit | select(test("^[0-9a-f]{40}$"))' public/editor-source.json)
+          paths=$(jq -er '.hashes | keys[] | if . == "lib/editorIndentation.ts" then "shared/editorIndentation.ts" else . end' public/editor-source.json)
+          mapfile -t inputs <<< "$paths"
+          cd ../ari-no-ana-neo
+          if git fetch --depth=1 origin "$source" && git diff --quiet "$source" HEAD -- package.json "${inputs[@]}"; then
+            echo "unchanged=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        if: steps.inputs.outputs.unchanged != 'true'
         with:
           node-version: "22"
           package-manager-cache: false
-      - run: npm ci --ignore-scripts
-      - run: node sync-editor.mjs ../ari-no-ana-neo --stage
-      - run: node sync-editor.mjs --check
+      - if: steps.inputs.outputs.unchanged != 'true'
+        run: |
+          npm ci --ignore-scripts
+          node sync-editor.mjs ../ari-no-ana-neo --stage
+          node sync-editor.mjs --check
       - id: candidate
         run: |
           if git diff --cached --quiet; then exit 0; fi
