@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { EditorPanel, EditorHelp, editorSample, AnnotationTools, editPreviewNote, type Revision } from '@/components/AnnotationTools';
-import { WritingDisplay, ManuscriptEditor, type EditorHandle } from '@/components/ManuscriptEditor';
+import { manuscriptInput, WritingDisplay, ManuscriptEditor, type EditorHandle } from '@/components/ManuscriptEditor';
 import { FootnoteRenderer, FootnoteMode } from '@/components/FootnoteRenderer';
 import { ArticleProof, ProofSelector, ProofToggle, countedManuscript, type ProofWidth } from '@/components/ArticleLayout';
 import { NearbyPreview } from '@/components/NearbyPreview';
@@ -392,12 +392,12 @@ export default function Home() {
       </aside>}
       <div className={preview?'proofing':split?'writing split':'writing'}>
         {!preview && <section className="draft-editor">
-          <label className="title-row">タイトル<input value={title} placeholder={sample?"最初の読者（例）":"タイトルを入力"} onChange={e=>{markEdited(true);setTitle(e.target.value);}}/></label>
+          <label className="title-row">タイトル<input {...manuscriptInput} value={title} placeholder={sample?"最初の読者（例）":"タイトルを入力"} onChange={e=>{markEdited(true);setTitle(e.target.value);}}/></label>
           <div className="info-row"><details className="metadata" open={metadata} onToggle={e=>expand(e.currentTarget.open)}>
             <summary>原稿情報{subtitle||author||authorMessage?'（設定あり）':''}</summary>
-            <label>副題<input value={subtitle} onChange={e=>{markEdited(true);setSubtitle(e.target.value);}}/></label>
-            <label>作者名<input value={author} onChange={e=>{markEdited(true);setAuthor(e.target.value);}}/></label>
-            <label>作者メッセージ<input value={authorMessage} onChange={e=>{markEdited(true);setAuthorMessage(e.target.value);}}/></label>
+            <label>副題<input {...manuscriptInput} value={subtitle} onChange={e=>{markEdited(true);setSubtitle(e.target.value);}}/></label>
+            <label>作者名<input {...manuscriptInput} value={author} onChange={e=>{markEdited(true);setAuthor(e.target.value);}}/></label>
+            <label>作者メッセージ<input {...manuscriptInput} value={authorMessage} onChange={e=>{markEdited(true);setAuthorMessage(e.target.value);}}/></label>
             {!failed && <>
               <label>原稿を読み込む（UTF-8 TXT・書き出したJSON、2 MiBまで）
                 <input type="file" accept=".txt,.json" disabled={saveState==='saving'}
@@ -408,7 +408,7 @@ export default function Home() {
           <div className="counter">原稿　{bodyCharacters.toLocaleString()}字　{manuscriptPages || '0枚'}</div></div>
           <AnnotationTools area={area} apply={apply} hint={hint} setHint={setHint}>
             <ManuscriptEditor ref={editor} area={area} value={content} apply={apply} setHint={setHint}>
-              <textarea ref={area} aria-label="本文" aria-describedby="annotation-hint" value={content} spellCheck={false}
+              <textarea {...manuscriptInput} ref={area} aria-label="本文" aria-describedby="annotation-hint" value={content}
                 placeholder="ここに本文を入力してください"
                 onChange={e=>{markEdited();setContent(e.target.value);setHint('');}} />
             </ManuscriptEditor>
