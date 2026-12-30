@@ -370,7 +370,7 @@ export default function Home() {
             <summary>原稿情報{subtitle||author||authorMessage?'（設定あり）':''}</summary>
             <label>副題<input {...manuscriptInput} value={subtitle} onChange={e=>{markEdited(true);setSubtitle(e.target.value);}}/></label>
             <label>作者名<input {...manuscriptInput} value={author} onChange={e=>{markEdited(true);setAuthor(e.target.value);}}/></label>
-            <label>作者メッセージ<input {...manuscriptInput} value={authorMessage} onChange={e=>{markEdited(true);setAuthorMessage(e.target.value);}}/></label>
+            <label>作者メッセージ<textarea aria-label="作者メッセージ" rows={3} className="manuscript-message" {...manuscriptInput} value={authorMessage} onChange={e=>{markEdited(true);setAuthorMessage(e.target.value);}}/></label>
             {!failed && <>
               <FileInput draft={draft} disabled={saveState==='saving'} apply={replaceDraft}
                 notice={temporary?'このタブの入力を置き換えます。':'このブラウザの保存原稿も置き換えます。'}/>
