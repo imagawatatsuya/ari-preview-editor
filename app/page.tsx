@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { EditorPanel, EditorHelp, editorSample, AnnotationTools, editPreviewNote, type Revision } from '@/components/AnnotationTools';
-import { ManuscriptEditor, type EditorHandle } from '@/components/ManuscriptEditor';
+import { WritingDisplay, ManuscriptEditor, type EditorHandle } from '@/components/ManuscriptEditor';
 import { FootnoteRenderer, FootnoteMode } from '@/components/FootnoteRenderer';
 import { ArticleProof, ProofSelector, ProofToggle, countedManuscript, type ProofWidth } from '@/components/ArticleLayout';
 import { NearbyPreview } from '@/components/NearbyPreview';
@@ -292,6 +292,7 @@ export default function Home() {
     requestAnimationFrame(()=>area.current?.focus());
   };
   return (
+    <WritingDisplay preferences={!hydrated || temporary?undefined:displayPreferences}>
     <main className="studio draft-studio">
       <header className="commands">
         <strong>アリの穴 NEO</strong>
@@ -428,5 +429,13 @@ export default function Home() {
       </div>
       </>}
     </main>
+    </WritingDisplay>
   );
+}
+
+function displayPreferences(value?:string) {
+  const key='ari-space-display-v1';
+  if(value===undefined) return window.localStorage.getItem(key);
+  window.localStorage.setItem(key,value);
+  return null;
 }
