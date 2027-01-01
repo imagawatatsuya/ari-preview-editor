@@ -1,5 +1,5 @@
 {
-  "commit": "e2a48585211f7d06741cf438cb48e8fa746b4762",
+  "commit": "d1505bf81417f7038d6b5e25d797aeebffccc9f5",
   "dependency": "git+https://github.com/imagawatatsuya/jisage-core.git#6c60354544526c9578f71382d3b3d9aa11437c6d",
   "hashes": {
     "components/ManuscriptFile.tsx": "d29a5fe80a8fe73626ffee49e19c38ac608ce748b02d2ab5baa3490445fc345d",
@@ -10,11 +10,11 @@
     "styles/article-layout.css": "45c9ef7a052d2e1864af8f681a11cb25a0094338189b85bfad5e0f5c96b77537",
     "lib/manuscriptCount.ts": "228428fb96c083c81863bf41902a97ac28cb45e69c7b28098cd8633f740716ee",
     "components/usePreviewReturn.ts": "40d580955c5c2e0e3cf54eb96edcf5ec9df745cf35496695a52269ee8c2b9088",
-    "components/FootnoteRenderer.tsx": "68e2435b4a49b08c7c9f5788db6b52f800b04726d52e336e1f52029cf8f0a57a",
+    "components/FootnoteRenderer.tsx": "9aaa854d061bb96ddae3c85b0e8b975eaa922b0f8e5c80cc74aea9bda2df6d7b",
     "components/AnnotationTools.tsx": "30036caa72ec0ef6e38ad550a43ccbd7324651452b26dfa0182e1d2ff12ad701",
     "components/ManuscriptEditor.tsx": "cb6cb406d97a55fb95778f64f40133023d9e531a7146e2b5e4d671500ceaaeee",
     "components/ManuscriptEditor.css": "c8bca3a8a5b85650afc6a7516c4d7dd2ebe883841e41507c99d3db13dcd0d1fb",
-    "styles/footnote-renderer.css": "55b6c7ea01851fdf868429551ab5e3da8c8672ad5413a25e6dcefe4ce0e3fc58",
+    "styles/footnote-renderer.css": "76ce7cea1621b804676527ec65109ec99f1b60a87b05af7db2533effa43774bf",
     "lib/manuscriptLint.ts": "da375e4369e40be43fdbbd71c0d8fe27844c944d00ef1b71a68bb25f07f8dafe",
     "lib/noteCorrection.ts": "380e9f27aaebb92e22926928628f8c92f5ba0d1635860d977c2b77e67ea1fbc9",
     "lib/formatLint.ts": "d156fa0ab3ff1c8b21e4522351476ed2829014f6944098bfe0c6086624ccba89",
