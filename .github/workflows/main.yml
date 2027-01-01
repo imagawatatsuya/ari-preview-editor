@@ -50,6 +50,7 @@ jobs:
       - name: Verify proof layouts, editing and local draft retention
         working-directory: .ari-reference
         env:
+          ARI_EDITOR_FEEDBACK: '1'
           ARI_EDITOR_OUT: ${{ github.workspace }}/out
         run: |
           git config --global --add url."https://github.com/".insteadOf "ssh://git@github.com/"
