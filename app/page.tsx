@@ -242,12 +242,20 @@ export default function Home() {
     };
     if(temporary)replace();else await withLock(replace);
   }
+  // Only settle the success label after a typing burst. Never defer writes or errors.
+  const [notifiedRevision, setNotifiedRevision] = useState(0);
+  useEffect(() => {
+    if (saveState !== 'saved' || notifiedRevision === editRevision) return;
+    const timer = window.setTimeout(() => setNotifiedRevision(editRevision), 500);
+    return () => window.clearTimeout(timer);
+  }, [saveState, editRevision, notifiedRevision]);
+  const saving = saveState === 'saving' || (saveState === 'saved' && notifiedRevision !== editRevision);
   const failed=unsupported || conflict || saveState==='error';
   const saveLabel = temporary?'一時編集 · 保存なし':unreadable ? '保存原稿を読み込めません。自動保存を停止中' : unsupported ? '同時編集の保護に未対応です。自動保存できません' :
     conflict ? '別タブで変更されました。保存を停止中' :
     saveState==='error' ? '保存できません。原稿をコピーしてください' :
     !hydrated ? '原稿を読み込み中' : sample ? 'サンプル原稿' :
-    saveState==='saving' ? '保存中…' : saveState==='empty' ? '未入力' : '✓ この端末に保存済み';
+    saving ? '保存中…' : saveState==='empty' ? '未入力' : '✓ この端末に保存済み';
   const dismiss = () => {
     setWelcome(false);
     try {localStorage.setItem('ari_editor_intro_v1','closed');} catch { /* Dismiss for this visit. */ }
@@ -262,7 +270,7 @@ export default function Home() {
     <main className="studio draft-studio">
       <header className="commands">
         <strong>アリの穴 NEO</strong>
-        <span className="save-label" role={failed?"alert":"status"} aria-live={failed?"assertive":saveState==="saving"?"off":"polite"}><span>{saveLabel}</span>{!failed&&!sample&&!temporary&&saveState==="saved"&&"（ブラウザ内）"}</span>
+        <span className="save-label" data-loading={!hydrated || undefined} role={failed?"alert":"status"} aria-live={failed?"assertive":saving?"off":"polite"}><span>{saveLabel}</span>{!failed&&!sample&&!temporary&&!saving&&saveState==="saved"&&"（ブラウザ内）"}</span>
         {hydrated&&<EditorPanel label="保存先">
           <p>{temporary?'このタブを閉じると入力は消えます。閉じる前に書き出してください。':'原稿はこのブラウザに平文で1件保存します。サイトデータを消すと失われます。同じサイトの別アプリや共用端末の利用者から読める場合があります。'}</p>
           {!failed&&<p>編集中は本文のすぐ下から書き出せます。</p>}
@@ -347,7 +355,7 @@ export default function Home() {
         </>}
         <ProofToggle preview={preview} disabled={!hydrated} onToggle={()=>preview?back():open()}/>
       </header>
-      {!hydrated ? <p>原稿を確認中…</p> : <>
+      {!hydrated ? null : <>
       {failed && <section className="save-warning">
         {saveState==="error"&&!unsupported&&!unreadable&&!conflict&&editRevision>0&&<button type="button" onClick={()=>markEdited()}>保存を再試行</button>}
         <strong>{unreadable?'元の保存データを残しています。書き出せるのは画面上の入力だけです。':'この画面を閉じる前に、手元の入力を退避してください。'}</strong>

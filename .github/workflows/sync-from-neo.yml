@@ -65,7 +65,7 @@ jobs:
           git config --global --add url."https://github.com/".insteadOf "ssh://git@github.com/"
           npm ci --ignore-scripts
           npx playwright install --with-deps chromium webkit
-          ARI_EDITOR_OUT="$GITHUB_WORKSPACE/out" npx playwright test --project online -g '単体エディタ'
+          ARI_EDITOR_FEEDBACK=1 ARI_EDITOR_OUT="$GITHUB_WORKSPACE/out" npx playwright test --project online -g '単体エディタ'
   publish:
     needs: verify
     if: needs.verify.outputs.patch != ''
