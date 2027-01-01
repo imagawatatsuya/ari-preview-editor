@@ -131,3 +131,13 @@ body { background:#f5f5f7; }
 /* Keep one server-rendered status for slow startup, without flashing it on hydration. */
 @keyframes show-loading-label { from { visibility: hidden; } to { visibility: visible; } }
 .studio .save-label[data-loading] { animation: show-loading-label 300ms step-end; }
+
+.studio .editor-skip {
+  position: fixed;
+  inset: 8px auto auto 8px;
+  z-index: 10;
+  background: var(--a-surface);
+  color: var(--a-text);
+  padding: 12px;
+}
+.studio .editor-skip:not(:focus) { clip-path: inset(100%); pointer-events: none; }

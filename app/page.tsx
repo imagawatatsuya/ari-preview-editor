@@ -267,10 +267,17 @@ export default function Home() {
   };
   return (
     <WritingDisplay preferences={!hydrated || temporary?undefined:displayPreferences}>
-    <main className="studio draft-studio">
+    <main className="studio draft-studio" aria-labelledby="editor-title">
+      <h1 id="editor-title" className="sr-only">原稿エディタ</h1>
+      {hydrated && <a href={preview?'#proof-title':'#editor-body'} className="editor-skip" tabIndex={0} onClick={event=>{
+        event.preventDefault();
+        const target=preview?document.getElementById('proof-title'):area.current;
+        target?.focus({preventScroll:true});
+        target?.scrollIntoView({block:'center'});
+      }}>{preview?'プレビューへスキップ':'本文へスキップ'}</a>}
       <header className="commands">
         <strong>アリの穴 NEO</strong>
-        <span className="save-label" data-loading={!hydrated || undefined} role={failed?"alert":"status"} aria-live={failed?"assertive":saving?"off":"polite"}><span>{saveLabel}</span>{!failed&&!sample&&!temporary&&!saving&&saveState==="saved"&&"（ブラウザ内）"}</span>
+        <span className="save-label" aria-atomic="true" data-loading={!hydrated || undefined} role={failed?"alert":"status"} aria-live={failed?"assertive":saving?"off":"polite"}><span>{saveLabel}</span>{!failed&&!sample&&!temporary&&!saving&&saveState==="saved"&&"（ブラウザ内）"}</span>
         {hydrated&&<EditorPanel label="保存先">
           <p>{temporary?'このタブを閉じると入力は消えます。閉じる前に書き出してください。':'原稿はこのブラウザに平文で1件保存します。サイトデータを消すと失われます。同じサイトの別アプリや共用端末の利用者から読める場合があります。'}</p>
           {!failed&&<p>編集中は本文のすぐ下から書き出せます。</p>}
@@ -372,7 +379,8 @@ export default function Home() {
         <button type="button" onClick={blank}>白紙から始める</button>
       </aside>}
       <div className={preview?'proofing':split?'writing split':'writing'}>
-        {!preview && <section className="draft-editor">
+        {!preview && <section className="draft-editor" aria-labelledby="writing-title">
+          <h2 id="writing-title" className="sr-only">原稿の編集</h2>
           <label className="title-row">タイトル<input {...manuscriptInput} value={title} placeholder={sample?"最初の読者（例）":"タイトルを入力"} onChange={e=>{markEdited(true);setTitle(e.target.value);}}/></label>
           <div className="info-row"><details className="metadata" open={metadata} onToggle={e=>expand(e.currentTarget.open)}>
             <summary>原稿情報{subtitle||author||authorMessage?'（設定あり）':''}</summary>
@@ -387,7 +395,7 @@ export default function Home() {
           <div className="counter">原稿　{bodyCharacters.toLocaleString()}字　{manuscriptPages || '0枚'}</div></div>
           <AnnotationTools area={area} apply={apply} hint={hint} setHint={setHint}>
             <ManuscriptEditor ref={editor} area={area} value={content} apply={apply} setHint={setHint}>
-              <textarea {...manuscriptInput} ref={area} aria-label="本文" aria-describedby="annotation-hint" value={content}
+              <textarea {...manuscriptInput} ref={area} id="editor-body" aria-label="本文" aria-describedby="annotation-hint" value={content}
                 placeholder="ここに本文を入力してください"
                 onChange={e=>{markEdited();setContent(e.target.value);setHint('');}} />
             </ManuscriptEditor>
@@ -395,7 +403,8 @@ export default function Home() {
           </AnnotationTools>
           <NearbyPreview area={area} pointer={proof.pointer} onPreview={open}/>
         </section>}
-        {(preview || (split && wide)) && <section className="proof-panel" aria-label="組版プレビュー">
+        {(preview || (split && wide)) && <section className="proof-panel" aria-labelledby="proof-title">
+          <h2 id="proof-title" tabIndex={-1} className="sr-only">組版プレビュー</h2>
           {previewMode==='production' ? <ArticleProof {...options} layout={preview?layout:'auto'}
             title={title || (sample?'最初の読者':'（タイトル未入力）')} description={subtitle} /> :
             <div className="draft-proof" data-layout={preview?layout:'auto'}>
