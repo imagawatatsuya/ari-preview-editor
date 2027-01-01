@@ -3,8 +3,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Ari-no-Ana Neo Editor",
-  description: "Realtime Markdown Editor",
+  title: "原稿エディタ - アリの穴 NEO",
+  description: "日本語の原稿を編集し、組版をプレビューできます。",
 };
 
 export default function RootLayout({
